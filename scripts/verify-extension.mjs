@@ -114,6 +114,10 @@ assert.equal(analyze('2.5 gal').unit.targetUnit, 'L');
 assert.equal(analyze('4 qt').unit.targetUnit, 'L');
 assert.equal(analyze('3.79 L').unit.targetUnit, 'gal');
 assert.equal(analyze(`5'10"`).unit.targetUnit, 'cm');
+// Regression: bare "in" in prose must NOT match inches
+assert.equal(analyze('2026 in review').unit, null);
+assert.equal(analyze('3 in 1').unit, null);
+assert.equal(analyze('12 in').unit.targetUnit, 'cm');
 
 // Indonesian units
 assert.equal(analyze('5 ons').unit.targetUnit, 'g');
@@ -175,11 +179,24 @@ assert.equal(stemHit.hit, true);
 assert.equal(stemHit.fuzzy, true);
 assert.equal(stemHit.entry.translation, 'eat');
 
+// Punctuation-trimmed single-word cache hit
+callWasm(ex.wasm_cache_put, {
+  kind: 'translate',
+  text: 'ephemeral',
+  targetLang: 'id',
+  entry: { translation: 'sementara', srcLang: 'en', provider: 'Google Translate', timestampMs: Date.now() },
+  maxEntries: 2000,
+});
+const punctHit = callWasm(ex.wasm_cache_get, { kind: 'translate', text: 'ephemeral.', targetLang: 'id', nowMs: Date.now(), allowFuzzy: false });
+assert.equal(punctHit.hit, true);
+assert.equal(punctHit.fuzzy, false);
+assert.equal(punctHit.entry.translation, 'sementara');
+
 const exported = callWasm(ex.wasm_cache_export);
 callWasm(ex.wasm_cache_clear);
 assert.equal(callWasm(ex.wasm_cache_stats).entries, 0);
 callWasm(ex.wasm_cache_import, JSON.stringify(exported));
-assert.equal(callWasm(ex.wasm_cache_stats).entries, 1);
+assert.equal(callWasm(ex.wasm_cache_stats).entries, 2);
 
 // HTML stripper & id.wiktionary KBBI extractor
 const stripped = callWasm(ex.wasm_strip_html, { html: '<b>Hello</b> &amp; <i>world</i>&nbsp;!' });

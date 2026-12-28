@@ -194,6 +194,7 @@
   cursor: default !important;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  will-change: opacity;
 }
 
 /* Invisible hover bridge across the 4px gap between button and panel so mouseleave never flickers */

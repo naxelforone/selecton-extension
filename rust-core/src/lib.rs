@@ -592,5 +592,31 @@ mod tests {
         assert_eq!(defs.len(), 1);
         assert!(defs[0].contains("tidak kekal"));
         assert!(!defs[0].contains("senapan"));
+
+        // Regression tests: bare "in" in prose must NOT match inches
+        assert!(detect_and_convert_unit("2026 in review", "metric", true, false).is_none());
+        assert!(detect_and_convert_unit("3 in 1", "metric", true, false).is_none());
+        assert_eq!(detect_and_convert_unit("12 in", "metric", true, false).unwrap().target_unit, "cm");
+        assert_eq!(detect_and_convert_unit("12in", "metric", true, false).unwrap().target_unit, "cm");
+        assert_eq!(detect_and_convert_unit("5.5 in.", "metric", true, false).unwrap().target_unit, "cm");
+
+        // Regression test: punctuation-trimmed single-word cache key
+        let mut c2 = LruCache::new();
+        c2.put(
+            "translate",
+            "ephemeral",
+            "id",
+            CacheEntry {
+                translation: Some("sementara".into()),
+                src_lang: Some("en".into()),
+                dictionary: None,
+                provider: Some("Google Translate".into()),
+                timestamp_ms: 1000,
+            },
+            Some(200),
+        );
+        let (hit_e, hit_fuzzy) = c2.get("translate", "ephemeral.", "id", 2000, false).unwrap();
+        assert!(!hit_fuzzy);
+        assert_eq!(hit_e.translation.as_deref(), Some("sementara"));
     }
 }

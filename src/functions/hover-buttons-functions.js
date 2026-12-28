@@ -248,6 +248,7 @@ function createHoverPanelForButton(
 
     // Re-verify placement once parent tooltip reveal transition settles
     setTimeout(() => {
+        if (!panel.isConnected) return;
         try {
             const hostTooltip = button && button.closest && button.closest('.selecton-tooltip');
             if (hostTooltip && !hostTooltip._selectonTransitionHooked) {

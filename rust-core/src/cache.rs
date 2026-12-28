@@ -70,13 +70,28 @@ impl LruCache {
     }
 
     pub fn make_key(kind: &str, text: &str, target_lang: &str) -> String {
-        let norm_text = text
+        let mut norm_text = text
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
             .to_lowercase();
+        // Trim surrounding punctuation on single words so "ephemeral." and "ephemeral" share one cache entry
+        if !norm_text.contains(' ') {
+            let trimmed = norm_text.trim_matches(|c: char| {
+                matches!(c, '.' | ',' | '!' | '?' | ';' | ':' | '"' | '\'' | '(' | ')' | '«' | '»' | '“' | '”')
+            });
+            if !trimmed.is_empty() {
+                norm_text = trimmed.to_string();
+            }
+        }
         let norm_lang = target_lang.trim().to_lowercase();
         format!("{}|{}|{}", kind.trim().to_lowercase(), norm_lang, norm_text)
+    }
+
+    fn push_unique(out: &mut Vec<String>, cand: String) {
+        if !out.iter().any(|x| x == &cand) {
+            out.push(cand);
+        }
     }
 
     fn simple_stems(word: &str) -> Vec<String> {
@@ -88,40 +103,40 @@ impl LruCache {
         // English inflections
         if let Some(s) = w.strip_suffix("ies") {
             if s.len() >= 2 {
-                out.push(format!("{}y", s));
+                Self::push_unique(&mut out, format!("{}y", s));
             }
         }
         if let Some(s) = w.strip_suffix("ing") {
             if s.len() >= 3 {
-                out.push(s.to_string());
-                out.push(format!("{}e", s));
+                Self::push_unique(&mut out, s.to_string());
+                Self::push_unique(&mut out, format!("{}e", s));
                 let chars: Vec<char> = s.chars().collect();
                 if chars.len() >= 2 && chars[chars.len() - 1] == chars[chars.len() - 2] {
-                    out.push(chars[..chars.len() - 1].iter().collect());
+                    Self::push_unique(&mut out, chars[..chars.len() - 1].iter().collect());
                 }
             }
         }
         if let Some(s) = w.strip_suffix("ed") {
             if s.len() >= 3 {
-                out.push(s.to_string());
-                out.push(format!("{}e", s));
+                Self::push_unique(&mut out, s.to_string());
+                Self::push_unique(&mut out, format!("{}e", s));
                 if let Some(i) = s.strip_suffix('i') {
-                    out.push(format!("{}y", i));
+                    Self::push_unique(&mut out, format!("{}y", i));
                 }
                 let chars: Vec<char> = s.chars().collect();
                 if chars.len() >= 2 && chars[chars.len() - 1] == chars[chars.len() - 2] {
-                    out.push(chars[..chars.len() - 1].iter().collect());
+                    Self::push_unique(&mut out, chars[..chars.len() - 1].iter().collect());
                 }
             }
         }
         if let Some(s) = w.strip_suffix("es") {
             if s.len() >= 3 {
-                out.push(s.to_string());
+                Self::push_unique(&mut out, s.to_string());
             }
         }
         if let Some(s) = w.strip_suffix('s') {
             if !w.ends_with("ss") && s.len() >= 3 {
-                out.push(s.to_string());
+                Self::push_unique(&mut out, s.to_string());
             }
         }
 
@@ -129,23 +144,22 @@ impl LruCache {
         for suf in ["nya", "lah", "kah", "kan", "an"] {
             if let Some(s) = w.strip_suffix(suf) {
                 if s.len() >= 4 {
-                    out.push(s.to_string());
-                    // Also handle combined prefix+suffix e.g. "memakannya" -> "makan"
+                    Self::push_unique(&mut out, s.to_string());
                     for pre in ["meng", "mem", "men", "ber", "ter", "me", "di"] {
                         if let Some(root) = s.strip_prefix(pre) {
                             if root.len() >= 4 {
-                                out.push(root.to_string());
+                                Self::push_unique(&mut out, root.to_string());
                             }
                         }
                     }
                 }
             }
         }
-        // Indonesian prefixes (when no suffix matched)
+        // Indonesian prefixes
         for pre in ["meng", "mem", "men", "ber", "ter", "me", "di"] {
             if let Some(root) = w.strip_prefix(pre) {
                 if root.len() >= 4 {
-                    out.push(root.to_string());
+                    Self::push_unique(&mut out, root.to_string());
                 }
             }
         }

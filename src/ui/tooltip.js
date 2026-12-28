@@ -343,7 +343,6 @@ function showTooltip(dx, dy) {
     }, configs.animationDuration);
 }
 
-let oldTooltips;
 function hideTooltip(animated = true) {
     tooltipSessionId += 1;
     activeTranslatePanelController = null;
@@ -353,36 +352,35 @@ function hideTooltip(animated = true) {
         console.log('--- Hiding Selecton tooltips ---');
     }
 
-    /// Hide all tooltips & disconnect any ResizeObservers
-    if (!oldTooltips) oldTooltips = document.getElementsByClassName('selecton-entity');
+    // Snapshot live HTMLCollection so removing elements never skips indices
+    const entities = Array.from(document.getElementsByClassName('selecton-entity'));
+    tooltipIsShown = false;
 
-    if (oldTooltips && oldTooltips.length) {
-        tooltipIsShown = false;
-
+    if (entities.length) {
         if (configs.debugMode)
-            console.log(`Found ${oldTooltips.length} tooltips to hide`);
+            console.log(`Found ${entities.length} tooltips to hide`);
 
-        for (let i = 0, l = oldTooltips.length; i < l; i++) {
-            const oldTooltip = oldTooltips[i];
-            if (oldTooltip._selectonResizeObserver) {
-                try { oldTooltip._selectonResizeObserver.disconnect(); } catch (_) {}
-                oldTooltip._selectonResizeObserver = null;
+        for (let i = 0; i < entities.length; i++) {
+            const el = entities[i];
+            if (el._selectonResizeObserver) {
+                try { el._selectonResizeObserver.disconnect(); } catch (_) {}
+                el._selectonResizeObserver = null;
             }
-            if (!animated)
-                oldTooltip.style.transition = '';
-            oldTooltip.style.opacity = 0.0;
-            oldTooltip.style.pointerEvents = 'none';
-
-            setTimeout(function () {
-                oldTooltip.remove();
-            }, animated ? configs.animationDuration : 0);
+            if (animated) {
+                el.style.opacity = 0.0;
+                el.style.pointerEvents = 'none';
+                setTimeout(() => {
+                    el.remove();
+                }, configs.animationDuration);
+            } else {
+                // Synchronous removal prevents lingering DOM nodes when recreating immediately
+                el.style.transition = '';
+                el.remove();
+            }
         }
-    } else {
-        if (configs.debugMode)
-            console.log('No existing tooltips found');
     }
 
-    tooltip.style.pointerEvents = 'none';
+    if (tooltip) tooltip.style.pointerEvents = 'none';
     tooltip = null;
     secondaryTooltip = null;
     timerToRecreateOverlays = null;

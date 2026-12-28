@@ -20,6 +20,16 @@ const inFlightDictionary = new Map();
 let gtxCooldownUntil = 0;
 const GTX_COOLDOWN_MS = 5 * 60 * 1000;
 
+// Circuit breaker for local LLM endpoint when server isn't running
+let localLlmCooldownUntil = 0;
+const LOCAL_LLM_COOLDOWN_MS = 60 * 1000;
+
+function stripEdgePunctuation(word) {
+  return String(word || '')
+    .trim()
+    .replace(/^[.,!?;:"'()«»“”—–-]+|[.,!?;:"'()«»“”—–-]+$/g, '');
+}
+
 // Helper: fetch with AbortController timeout
 async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
   const controller = new AbortController();
@@ -359,6 +369,9 @@ async function translateViaBrowserAi(text, sourceLang, targetLang) {
 }
 
 async function translateViaLocalLlm(text, targetLang, endpoint, model, timeoutMs = 4500) {
+  if (Date.now() < localLlmCooldownUntil) {
+    throw new Error('Local LLM in unreachable cooldown');
+  }
   const base = String(endpoint || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const tlBase = normalizeLang(targetLang);
   const isIdTarget = tlBase === 'id';
@@ -371,51 +384,57 @@ async function translateViaLocalLlm(text, targetLang, endpoint, model, timeoutMs
 
   // Detect OpenAI-compatible (/v1) vs Ollama native (/api/generate)
   const isOpenAiCompat = /\/v1$/i.test(base) || base.includes('/chat/completions');
-  if (isOpenAiCompat) {
-    const url = base.includes('/chat/completions') ? base : `${base}/chat/completions`;
+  try {
+    if (isOpenAiCompat) {
+      const url = base.includes('/chat/completions') ? base : `${base}/chat/completions`;
+      const json = await fetchJsonWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: model || 'qwen2.5:1.5b',
+            messages: [
+              { role: 'system', content: systemMsg },
+              { role: 'user', content: prompt },
+            ],
+            temperature: 0,
+            max_tokens: 96,
+          }),
+        },
+        timeoutMs
+      );
+      const out = json?.choices?.[0]?.message?.content?.trim();
+      if (!out) throw new Error('Empty OpenAI-compat response');
+      return { translation: out, srcLang: '', provider: 'Local AI' };
+    }
+
     const json = await fetchJsonWithTimeout(
-      url,
+      `${base}/api/generate`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: model || 'qwen2.5:1.5b',
-          messages: [
-            { role: 'system', content: systemMsg },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0,
-          max_tokens: 96,
+          prompt,
+          stream: false,
+          keep_alive: '10m',
+          options: {
+            temperature: 0,
+            num_predict: 96,
+          },
         }),
       },
       timeoutMs
     );
-    const out = json?.choices?.[0]?.message?.content?.trim();
-    if (!out) throw new Error('Empty OpenAI-compat response');
-    return { translation: out, srcLang: '', provider: 'Local AI' };
+    const out = json && json.response ? String(json.response).trim() : '';
+    if (!out) throw new Error('Empty Ollama response');
+    return { translation: out, srcLang: '', provider: 'Local AI (Ollama)' };
+  } catch (err) {
+    // Avoid spamming failed localhost requests for 60s when Ollama isn't running
+    localLlmCooldownUntil = Date.now() + LOCAL_LLM_COOLDOWN_MS;
+    throw err;
   }
-
-  const json = await fetchJsonWithTimeout(
-    `${base}/api/generate`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: model || 'qwen2.5:1.5b',
-        prompt,
-        stream: false,
-        keep_alive: '10m',
-        options: {
-          temperature: 0,
-          num_predict: 96,
-        },
-      }),
-    },
-    timeoutMs
-  );
-  const out = json && json.response ? String(json.response).trim() : '';
-  if (!out) throw new Error('Empty Ollama response');
-  return { translation: out, srcLang: '', provider: 'Local AI (Ollama)' };
 }
 
 async function translateViaLocalAi(text, sourceLang, targetLang, cfg) {
@@ -444,6 +463,8 @@ async function translateViaLocalAi(text, sourceLang, targetLang, cfg) {
 }
 
 async function testLocalAiConnection(cfg) {
+  // Always clear cooldown when user explicitly tests the connection
+  localLlmCooldownUntil = 0;
   const provider = cfg.localAiProvider || 'auto';
   const endpoint = String(cfg.localAiEndpoint || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   const model = cfg.localAiModel || 'qwen2.5:1.5b';
@@ -578,7 +599,7 @@ async function fetchIdWiktionaryMediaWiki(word, timeoutMs = 2400) {
   };
 }
 
-async function fetchWiktionary(word, lang = 'en', timeoutMs = 2200) {
+async function fetchWiktionary(word, lang = 'en', timeoutMs = 2200, preferIdSection = false) {
   const cleanLang = normalizeLang(lang) || 'en';
   // NOTE: id.wiktionary.org REST API returns HTTP 501; always use MediaWiki API for Indonesian!
   if (cleanLang === 'id') {
@@ -594,10 +615,12 @@ async function fetchWiktionary(word, lang = 'en', timeoutMs = 2200) {
   );
   if (!json || typeof json !== 'object') throw new Error('Empty Wiktionary');
 
-  // Prefer Indonesian section on en.wiktionary when available
-  const preferredId = Array.isArray(json.id) && json.id.length > 0 ? json.id : null;
-  const entries =
-    (cleanLang === 'en' && preferredId) ? preferredId : (json[cleanLang] || preferredId || json.en || Object.values(json)[0]);
+  // Only prefer Indonesian section when looking up an Indonesian word (avoids returning ID for EN loanwords like "data"/"bank")
+  const idSection = Array.isArray(json.id) && json.id.length > 0 ? json.id : null;
+  const usedId = preferIdSection && !!idSection;
+  const entries = usedId
+    ? idSection
+    : (json[cleanLang] || json.en || idSection || Object.values(json)[0]);
   if (!Array.isArray(entries) || entries.length === 0) {
     throw new Error('No Wiktionary entries');
   }
@@ -629,7 +652,7 @@ async function fetchWiktionary(word, lang = 'en', timeoutMs = 2200) {
     audioUrl: null,
     meanings,
     synonyms: [],
-    source: preferredId ? 'Wiktionary (ID)' : `Wiktionary · ${cleanLang}`,
+    source: usedId ? 'Wiktionary (ID)' : `Wiktionary · ${cleanLang}`,
     sourceUrl: `https://${cleanLang}.wiktionary.org/wiki/${encodeURIComponent(word)}`,
   };
 }
@@ -660,45 +683,46 @@ async function fetchWikipediaSummary(text, lang = 'en', maxChars = 350, timeoutM
 
 async function lookupDictionaryChain(word, lang, maxChars = 350, isSingleWord = true) {
   const langBase = normalizeLang(lang || 'id');
+  const queryWord = isSingleWord ? (stripEdgePunctuation(word) || word.trim()) : word.trim();
 
   if (isSingleWord) {
     if (langBase === 'id') {
       // Indonesian word lookup: KBBI via id.wiktionary MediaWiki API first!
       try {
-        return await fetchIdWiktionaryMediaWiki(word, 2400);
+        return await fetchIdWiktionaryMediaWiki(queryWord, 2400);
       } catch (_) {}
       try {
-        return await fetchWiktionary(word, 'en', 2000);
+        return await fetchWiktionary(queryWord, 'en', 2000, true);
       } catch (_) {}
       try {
-        return await fetchFreeDictionary(word, 1800);
+        return await fetchFreeDictionary(queryWord, 1800);
       } catch (_) {}
     } else {
-      // English or foreign single word: Free Dictionary -> en.wiktionary -> id.wiktionary (KBBI)
+      // English or foreign single word: Free Dictionary -> en.wiktionary (EN section!) -> id.wiktionary (KBBI)
       try {
-        return await fetchFreeDictionary(word, 2000);
+        return await fetchFreeDictionary(queryWord, 2000);
       } catch (_) {}
       try {
-        return await fetchWiktionary(word, 'en', 2000);
+        return await fetchWiktionary(queryWord, 'en', 2000, false);
       } catch (_) {}
       try {
-        return await fetchIdWiktionaryMediaWiki(word, 2200);
+        return await fetchIdWiktionaryMediaWiki(queryWord, 2200);
       } catch (_) {}
     }
   }
 
   try {
-    return await fetchWikipediaSummary(word, langBase || 'id', maxChars, 2500);
+    return await fetchWikipediaSummary(queryWord, langBase || 'id', maxChars, 2500);
   } catch (_) {}
 
   if (langBase !== 'id') {
     try {
-      return await fetchWikipediaSummary(word, 'id', maxChars, 2500);
+      return await fetchWikipediaSummary(queryWord, 'id', maxChars, 2500);
     } catch (_) {}
   }
 
   if (langBase !== 'en') {
-    return fetchWikipediaSummary(word, 'en', maxChars, 2500);
+    return fetchWikipediaSummary(queryWord, 'en', maxChars, 2500);
   }
 
   throw new Error('No definition found');

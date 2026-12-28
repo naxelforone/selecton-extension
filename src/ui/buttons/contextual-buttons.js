@@ -372,11 +372,12 @@ function addContextualButtons(callbackOnFinish, options = {}) {
             if (mySessionId !== tooltipSessionId || !tooltip) return;
 
             if (configs.addQuoteButton) {
-                const textareas = document.body.querySelectorAll('textarea:not([readonly]):not([aria-readonly])');
+                // O(1) live tag lookup — avoids expensive querySelectorAll(':not(...)') on huge DOMs
+                const textareas = document.getElementsByTagName('textarea');
                 let textArea, areaRect;
                 for (let i = 0; i < textareas.length; i++) {
                     const t = textareas[i];
-                    if (!t || !t.getBoundingClientRect) continue;
+                    if (!t || t.readOnly || t.getAttribute('aria-readonly') === 'true' || !t.getBoundingClientRect) continue;
                     areaRect = t.getBoundingClientRect();
                     if (areaRect.height == 0 || areaRect.width == 0) continue;
                     textArea = t;

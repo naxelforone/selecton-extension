@@ -112,55 +112,75 @@ function setTextSelectionColor() {
   document.getElementsByTagName("head")[0].appendChild(css);
 }
 
+let _lastDocStyleKey = '';
+let _lastThemeKey = '';
+const _darkModeMq = (typeof window !== 'undefined' && window.matchMedia)
+  ? window.matchMedia('(prefers-color-scheme: dark)')
+  : null;
+
 function setDocumentStyles(){
+  const styleKey = [
+    configs.useCustomStyle ? 1 : 0,
+    configs.fontSize,
+    configs.borderRadius,
+    configs.buttonsStyle,
+    configs.secondaryTooltipIconSize,
+    configs.animationDuration,
+  ].join('|');
+  if (_lastDocStyleKey === styleKey && document.documentElement.style.getPropertyValue('--selecton-font-size')) {
+    return;
+  }
+  _lastDocStyleKey = styleKey;
+
+  const rootStyle = document.documentElement.style;
   /// Modern zero-latency native font stack (optimal Brave performance)
-  document.documentElement.style.setProperty(
+  rootStyle.setProperty(
     '--selecton-font-family',
     "'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
   );
-  document.documentElement.style.setProperty(
+  rootStyle.setProperty(
     '--selecton-mono-font',
     "'Cascadia Mono', 'Segoe UI Mono', ui-monospace, SFMono-Regular, Consolas, monospace"
   );
 
   /// Set font-size
-  document.documentElement.style.setProperty('--selecton-font-size', `${configs.useCustomStyle ? configs.fontSize : 12.5}px`);
+  rootStyle.setProperty('--selecton-font-size', `${configs.useCustomStyle ? configs.fontSize : 12.5}px`);
 
   /// styles of tooltip button icon
-  document.documentElement.style.setProperty('--selecton-button-icon-height', '1.2em');
+  rootStyle.setProperty('--selecton-button-icon-height', '1.2em');
 
   /// Set border radius
-  document.documentElement.style.setProperty('--selecton-border-radius', `${configs.useCustomStyle ? configs.borderRadius : 8}px`);
+  rootStyle.setProperty('--selecton-border-radius', `${configs.useCustomStyle ? configs.borderRadius : 8}px`);
 
   /// pop-up buttons border
-  document.documentElement.style.setProperty('--selecton-button-border-left', '1px solid var(--selecton-divider-color, var(--selection-button-background-hover))');
+  rootStyle.setProperty('--selecton-button-border-left', '1px solid var(--selecton-divider-color, var(--selection-button-background-hover))');
 
   /// pop-up inner and button inner paddings
-  document.documentElement.style.setProperty('--selecton-tooltip-inner-padding', '3px');
+  rootStyle.setProperty('--selecton-tooltip-inner-padding', '3px');
 
   switch (configs.buttonsStyle) {
     case 'onlylabel': {
-      document.documentElement.style.setProperty('--selecton-button-padding', '5px 10px');
+      rootStyle.setProperty('--selecton-button-padding', '5px 10px');
     } break;
     case 'onlyicon': {
-      document.documentElement.style.setProperty('--selecton-button-padding', '5px 11px');
+      rootStyle.setProperty('--selecton-button-padding', '5px 11px');
     } break;
     case 'iconlabel': {
-      document.documentElement.style.setProperty('--selecton-button-padding', '5px 9px');
+      rootStyle.setProperty('--selecton-button-padding', '5px 9px');
     } break;
     default: {
-      document.documentElement.style.setProperty('--selecton-button-padding', '5px 10px');
+      rootStyle.setProperty('--selecton-button-padding', '5px 10px');
     } break;
   }
 
   /// selection handle circle radius
-  document.documentElement.style.setProperty('--selecton-handle-circle-radius', '10px');
+  rootStyle.setProperty('--selecton-handle-circle-radius', '10px');
 
   /// search tooltip icon size
-  document.documentElement.style.setProperty('--selecton-search-tooltip-icon-size', `${configs.secondaryTooltipIconSize}px`);
+  rootStyle.setProperty('--selecton-search-tooltip-icon-size', `${configs.secondaryTooltipIconSize}px`);
 
   /// Anim duration
-  document.documentElement.style.setProperty('--selecton-anim-duration', `${configs.animationDuration}ms`);
+  rootStyle.setProperty('--selecton-anim-duration', `${configs.animationDuration}ms`);
 }
 
 function loadCurrencyRates(){
@@ -272,64 +292,62 @@ function initMouseListeners() {
     if (configs.debugMode)
       console.log('--- Creating Selecton tooltip ---');
 
-    /// Check page to have dark background
-    setTimeout(function () {
-      let isDarkPage = false;
+    const isDarkPage = configs.invertColorOnDarkWebsite && _darkModeMq ? _darkModeMq.matches : false;
+    const themeKey = [
+      configs.useCustomStyle ? 1 : 0,
+      isDarkPage ? 1 : 0,
+      configs.tooltipBackground,
+      configs.tooltipInvertedBackground,
+    ].join('|');
+    if (_lastThemeKey === themeKey && document.documentElement.style.getPropertyValue('--selecton-background-color')) {
+      return;
+    }
+    _lastThemeKey = themeKey;
 
-      if (configs.invertColorOnDarkWebsite)
-        try {
-            isDarkPage = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          } catch (e) { }
+    const rootStyle = document.documentElement.style;
 
-      /// Set css styles
-      if (configs.useCustomStyle) {
-        /// Custom style from settings
-        const bgColor = isDarkPage ? configs.tooltipInvertedBackground : configs.tooltipBackground;
-        document.documentElement.style.setProperty('--selecton-background-color', bgColor);
-        // document.documentElement.style.setProperty('--selecton-background-color', 'rgba(0,0,0,0.5)');
-        getTextColorForBackground(bgColor);
+    /// Apply CSS custom properties synchronously (eliminates 1-frame flash & redundant style writes)
+    if (configs.useCustomStyle) {
+      const bgColor = isDarkPage ? configs.tooltipInvertedBackground : configs.tooltipBackground;
+      rootStyle.setProperty('--selecton-background-color', bgColor);
+      getTextColorForBackground(bgColor);
 
-        document.documentElement.style.setProperty('--selection-button-foreground', isDarkTooltip ? 'rgb(255,255,255)' : 'rgb(0,0,0)');
-        document.documentElement.style.setProperty('--selection-button-background-hover', isDarkTooltip ? 'rgba(255,255,255, 0.3)' : 'rgba(0,0,0, 0.5)');
-        document.documentElement.style.setProperty('--selecton-outline-color', isDarkTooltip ? 'rgba(255,255,255, 0.2)' : 'rgba(0,0,0, 0.2)');
-        document.documentElement.style.setProperty('--selecton-divider-color', isDarkTooltip ? 'rgba(255,255,255, 0.12)' : 'rgba(0,0,0, 0.10)');
-        document.documentElement.style.setProperty('--selecton-info-panel-color', isDarkTooltip ? 'rgba(255,255,255, 0.7)' : 'rgba(0,0,0, 0.7)');
-        document.documentElement.style.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(0, 0, 0, 0.32), 0 4px 12px -4px rgba(0, 0, 0, 0.18)');
-        document.documentElement.style.setProperty('--selecton-accent-soft', isDarkTooltip ? 'rgba(123, 179, 255, 0.14)' : 'rgba(37, 99, 235, 0.10)');
-        secondaryColor = isDarkTooltip ? '#7bb3ff' : '#2563eb';
-      } else {
-        /// Minimalist default palette (obsidian on dark sites, crisp white on light sites)
-        if (isDarkPage) {
-          document.documentElement.style.setProperty('--selecton-background-color', '#1c1e26');
-          document.documentElement.style.setProperty('--selection-button-foreground', '#eceff4');
-          document.documentElement.style.setProperty('--selection-button-background-hover', 'rgba(255, 255, 255, 0.10)');
-          document.documentElement.style.setProperty('--selecton-outline-color', 'rgba(255, 255, 255, 0.11)');
-          document.documentElement.style.setProperty('--selecton-divider-color', 'rgba(255, 255, 255, 0.08)');
-          document.documentElement.style.setProperty('--selecton-info-panel-color', 'rgba(236, 239, 244, 0.56)');
-          document.documentElement.style.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(0, 0, 0, 0.50), 0 4px 12px -4px rgba(0, 0, 0, 0.32)');
-          document.documentElement.style.setProperty('--selecton-accent-soft', 'rgba(123, 179, 255, 0.14)');
-          secondaryColor = '#7bb3ff';
-          isDarkTooltip = true;
-        } else {
-          document.documentElement.style.setProperty('--selecton-background-color', '#ffffff');
-          document.documentElement.style.setProperty('--selection-button-foreground', '#1a1d24');
-          document.documentElement.style.setProperty('--selection-button-background-hover', 'rgba(15, 23, 42, 0.07)');
-          document.documentElement.style.setProperty('--selecton-outline-color', 'rgba(15, 23, 42, 0.11)');
-          document.documentElement.style.setProperty('--selecton-divider-color', 'rgba(15, 23, 42, 0.08)');
-          document.documentElement.style.setProperty('--selecton-info-panel-color', 'rgba(26, 29, 36, 0.54)');
-          document.documentElement.style.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.08)');
-          document.documentElement.style.setProperty('--selecton-accent-soft', 'rgba(37, 99, 235, 0.10)');
-          secondaryColor = '#2563eb';
-          isDarkTooltip = false;
-        }
-      }
+      rootStyle.setProperty('--selection-button-foreground', isDarkTooltip ? 'rgb(255,255,255)' : 'rgb(0,0,0)');
+      rootStyle.setProperty('--selection-button-background-hover', isDarkTooltip ? 'rgba(255,255,255, 0.3)' : 'rgba(0,0,0, 0.5)');
+      rootStyle.setProperty('--selecton-outline-color', isDarkTooltip ? 'rgba(255,255,255, 0.2)' : 'rgba(0,0,0, 0.2)');
+      rootStyle.setProperty('--selecton-divider-color', isDarkTooltip ? 'rgba(255,255,255, 0.12)' : 'rgba(0,0,0, 0.10)');
+      rootStyle.setProperty('--selecton-info-panel-color', isDarkTooltip ? 'rgba(255,255,255, 0.7)' : 'rgba(0,0,0, 0.7)');
+      rootStyle.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(0, 0, 0, 0.32), 0 4px 12px -4px rgba(0, 0, 0, 0.18)');
+      rootStyle.setProperty('--selecton-accent-soft', isDarkTooltip ? 'rgba(123, 179, 255, 0.14)' : 'rgba(37, 99, 235, 0.10)');
+      secondaryColor = isDarkTooltip ? '#7bb3ff' : '#2563eb';
+    } else if (isDarkPage) {
+      /// Minimalist dark palette (obsidian)
+      rootStyle.setProperty('--selecton-background-color', '#1c1e26');
+      rootStyle.setProperty('--selection-button-foreground', '#eceff4');
+      rootStyle.setProperty('--selection-button-background-hover', 'rgba(255, 255, 255, 0.10)');
+      rootStyle.setProperty('--selecton-outline-color', 'rgba(255, 255, 255, 0.11)');
+      rootStyle.setProperty('--selecton-divider-color', 'rgba(255, 255, 255, 0.08)');
+      rootStyle.setProperty('--selecton-info-panel-color', 'rgba(236, 239, 244, 0.56)');
+      rootStyle.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(0, 0, 0, 0.50), 0 4px 12px -4px rgba(0, 0, 0, 0.32)');
+      rootStyle.setProperty('--selecton-accent-soft', 'rgba(123, 179, 255, 0.14)');
+      secondaryColor = '#7bb3ff';
+      isDarkTooltip = true;
+    } else {
+      /// Minimalist light palette (crisp white)
+      rootStyle.setProperty('--selecton-background-color', '#ffffff');
+      rootStyle.setProperty('--selection-button-foreground', '#1a1d24');
+      rootStyle.setProperty('--selection-button-background-hover', 'rgba(15, 23, 42, 0.07)');
+      rootStyle.setProperty('--selecton-outline-color', 'rgba(15, 23, 42, 0.11)');
+      rootStyle.setProperty('--selecton-divider-color', 'rgba(15, 23, 42, 0.08)');
+      rootStyle.setProperty('--selecton-info-panel-color', 'rgba(26, 29, 36, 0.54)');
+      rootStyle.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.08)');
+      rootStyle.setProperty('--selecton-accent-soft', 'rgba(37, 99, 235, 0.10)');
+      secondaryColor = '#2563eb';
+      isDarkTooltip = false;
+    }
 
-      /// Invert buttons icons when dark tooltip
-      document.documentElement.style.setProperty('--selecton-button-icon-invert', `invert(${isDarkTooltip ? '100' : '0'}%)`);
-
-      /// Accent color for convert result buttons
-      document.documentElement.style.setProperty('--selecton-secondary-color', secondaryColor);
-    }, 0);
+    rootStyle.setProperty('--selecton-button-icon-invert', `invert(${isDarkTooltip ? '100' : '0'}%)`);
+    rootStyle.setProperty('--selecton-secondary-color', secondaryColor);
   }
 
   function checkTextField(target) {

@@ -288,8 +288,18 @@ fn match_unit_at(tail: &str) -> Option<(&'static UnitDef, usize)> {
                 continue;
             }
         }
-        // Avoid matching "12 in a row" as 12 inches when "in" is followed by whitespace and lowercase article?
-        // Actually keep "in" when it's strictly bounded; only check that "g" / "l" / "m" aren't followed by '/'
+        // Prevent bare "in" from matching English prose like "2026 in review" or "3 in 1"
+        if def.token == "in" {
+            let after_ws = after.trim_start();
+            let has_space_before_word = after_ws.len() < after.len()
+                && after_ws
+                    .chars()
+                    .next()
+                    .map_or(false, |c| c.is_alphanumeric());
+            if has_space_before_word {
+                continue;
+            }
+        }
         return Some((def, trimmed_len + tok_len));
     }
 

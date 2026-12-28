@@ -120,41 +120,37 @@ pub fn classify_text(raw: &str) -> TextClassification {
     }
 }
 
+// Sorted alphabetically for O(log n) binary_search in detect_likely_indonesian
 const ID_STOPWORDS: &[&str] = &[
-    "yang", "dan", "tidak", "bukan", "dengan", "untuk", "dari", "pada", "adalah", "akan",
-    "bisa", "dapat", "sudah", "belum", "saya", "aku", "kamu", "anda", "mereka", "kami",
-    "kita", "ini", "itu", "atau", "karena", "tetapi", "tapi", "sebagai", "dalam", "juga",
-    "lebih", "sangat", "hanya", "harus", "oleh", "seperti", "saat", "ketika", "jika",
-    "kalau", "bahwa", "tentang", "antara", "tersebut", "menjadi", "memiliki", "membuat",
-    "sementara", "fana", "apa", "siapa", "bagaimana", "mengapa", "dimana", "apakah",
-    "telah", "sedang", "masih", "saja", "pun", "lagi", "terus", "semua", "setiap",
-    "banyak", "sedikit", "besar", "kecil", "baik", "buruk", "baru", "lama", "hari",
-    "besok", "rupiah", "juta", "ribu", "miliar", "jalan",
+    "adalah", "akan", "aku", "anda", "antara", "apa", "apakah", "atau", "bagaimana", "bahwa",
+    "baik", "banyak", "baru", "belum", "besar", "besok", "bisa", "bukan", "buruk", "dalam",
+    "dan", "dapat", "dari", "dengan", "dimana", "fana", "hanya", "hari", "harus", "ini", "itu",
+    "jalan", "jika", "juga", "juta", "kalau", "kami", "kamu", "karena", "kecil", "ketika",
+    "kita", "lagi", "lama", "lebih", "masih", "membuat", "memiliki", "mengapa", "menjadi",
+    "mereka", "miliar", "oleh", "pada", "pun", "ribu", "rupiah", "saat", "saja", "sangat",
+    "saya", "sebagai", "sedang", "sedikit", "sementara", "semua", "seperti", "setiap", "siapa",
+    "sudah", "tapi", "telah", "tentang", "tersebut", "terus", "tetapi", "tidak", "untuk", "yang",
 ];
 
 pub fn detect_likely_indonesian(lower_text: &str, script_hint: &str) -> bool {
     if script_hint != "latin" && script_hint != "unknown" {
         return false;
     }
-    let tokens: Vec<&str> = lower_text
-        .split(|c: char| !c.is_alphabetic())
-        .filter(|t| !t.is_empty())
-        .collect();
-    if tokens.is_empty() {
-        return false;
-    }
+    let mut total = 0usize;
     let mut hits = 0usize;
-    for tok in &tokens {
-        if ID_STOPWORDS.contains(tok) {
-            hits += 1;
-        } else if tok.len() >= 6 && tok.ends_with("nya") {
+    for tok in lower_text.split(|c: char| !c.is_alphabetic()).filter(|t| !t.is_empty()) {
+        total += 1;
+        if ID_STOPWORDS.binary_search(&tok).is_ok() || (tok.len() >= 6 && tok.ends_with("nya")) {
             hits += 1;
         }
     }
-    if tokens.len() == 1 {
+    if total == 0 {
+        return false;
+    }
+    if total == 1 {
         hits >= 1
     } else {
-        hits >= 2 || (hits as f64 / tokens.len() as f64) >= 0.34
+        hits >= 2 || (hits as f64 / total as f64) >= 0.34
     }
 }
 

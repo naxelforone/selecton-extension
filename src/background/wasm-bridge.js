@@ -16,7 +16,7 @@ function unpackPtrLen(packedBigInt) {
   return { ptr, len };
 }
 
-function callWasmJson(fn, payload) {
+function callWasmRawString(fn, payload) {
   const exports = wasmExports;
   if (!exports) return null;
 
@@ -43,9 +43,14 @@ function callWasmJson(fn, payload) {
     return null;
   }
   const memOut = new Uint8Array(exports.memory.buffer, outPtr, outLen);
-  const jsonText = textDecoder.decode(memOut);
+  const text = textDecoder.decode(memOut);
   exports.free_result(outPtr, outLen);
+  return text;
+}
 
+function callWasmJson(fn, payload) {
+  const jsonText = callWasmRawString(fn, payload);
+  if (jsonText === null) return null;
   try {
     return JSON.parse(jsonText);
   } catch (e) {
@@ -117,9 +122,10 @@ function scheduleCachePersist() {
     persistTimer = null;
     if (!wasmExports) return;
     try {
-      const dumped = callWasmJson(wasmExports.wasm_cache_export);
-      if (dumped !== null && dumped !== undefined) {
-        chrome.storage.local.set({ [CACHE_STORAGE_KEY]: JSON.stringify(dumped) });
+      // Read raw JSON directly from WASM — avoids redundant JSON.parse + JSON.stringify
+      const rawJson = callWasmRawString(wasmExports.wasm_cache_export);
+      if (rawJson !== null && rawJson !== undefined) {
+        chrome.storage.local.set({ [CACHE_STORAGE_KEY]: rawJson });
       }
     } catch (e) {
       // Non-fatal
