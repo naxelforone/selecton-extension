@@ -2,3 +2,5 @@
 node_modules/
 dist/
 rust-core/target/
+*.pem
+*.crx
