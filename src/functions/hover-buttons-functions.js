@@ -24,13 +24,52 @@ function getSafeSelectionRect(fallbackRect) {
     try {
         const sel = window.getSelection();
         if (sel && sel.rangeCount > 0) {
-            const r = sel.getRangeAt(0).getBoundingClientRect();
+            const range = sel.getRangeAt(0);
+            const rects = range.getClientRects();
+            if (rects && rects.length > 0) {
+                let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+                for (let i = 0; i < rects.length; i++) {
+                    const cr = rects[i];
+                    if (cr.width === 0 && cr.height === 0) continue;
+                    if (cr.left < left) left = cr.left;
+                    if (cr.top < top) top = cr.top;
+                    if (cr.right > right) right = cr.right;
+                    if (cr.bottom > bottom) bottom = cr.bottom;
+                }
+                if (left < right && top < bottom) {
+                    return { left, top, right, bottom, width: right - left, height: bottom - top };
+                }
+            }
+            const r = range.getBoundingClientRect();
             if (r && (r.width > 0 || r.height > 0)) {
                 return r;
             }
         }
     } catch (_) {}
     return fallbackRect;
+}
+
+function getRestingButtonRect(button) {
+    const raw = button.getBoundingClientRect();
+    let ty = 0;
+    try {
+        const hostTooltip = button.closest && button.closest('.selecton-tooltip');
+        if (hostTooltip) {
+            const tf = getComputedStyle(hostTooltip).transform;
+            if (tf && tf !== 'none' && typeof DOMMatrixReadOnly !== 'undefined') {
+                ty = new DOMMatrixReadOnly(tf).m42 || 0;
+            }
+        }
+    } catch (_) {}
+    if (!ty) return raw;
+    return {
+        left: raw.left,
+        right: raw.right,
+        top: raw.top - ty,
+        bottom: raw.bottom - ty,
+        width: raw.width,
+        height: raw.height,
+    };
 }
 
 function createHoverPanelForButton(
@@ -62,6 +101,7 @@ function createHoverPanelForButton(
     panel._repositioning = false;
     panel._lastMaxHeight = 0;
     panel._staticPanelMode = !!staticPanelMode;
+    panel._lockedSide = null;
 
     if (initialHtml) panel.innerHTML = initialHtml;
 
@@ -195,6 +235,21 @@ function createHoverPanelForButton(
         } catch (_) {}
     }
 
+    // Re-verify placement once parent tooltip reveal transition settles
+    setTimeout(() => {
+        try {
+            const hostTooltip = button && button.closest && button.closest('.selecton-tooltip');
+            if (hostTooltip && !hostTooltip._selectonTransitionHooked) {
+                hostTooltip._selectonTransitionHooked = true;
+                hostTooltip.addEventListener('transitionend', (ev) => {
+                    if (ev.propertyName === 'transform' && panel.isConnected && panel._isVisible) {
+                        reposition();
+                    }
+                });
+            }
+        } catch (_) {}
+    }, 0);
+
     if (staticPanelMode) {
         setTimeout(() => {
             if (!panel.isConnected) return;
@@ -284,33 +339,46 @@ function repositionHoverPanel(panel, button, staticPanelMode = false) {
         panel.style.maxWidth = `${maxAllowedW}px`;
 
         const btnRect = button && button.isConnected
-            ? button.getBoundingClientRect()
+            ? getRestingButtonRect(button)
             : panel.getBoundingClientRect();
 
         if (!configs.verticalLayoutTooltip) {
             const selRect = getSafeSelectionRect(btnRect);
 
-            // Protected exclusion zone: BOTH the toolbar button AND the selected text!
+            // Protected exclusion zone: BOTH the resting toolbar button AND the selected text!
             const zoneTop = Math.min(btnRect.top, selRect.top);
             const zoneBottom = Math.max(btnRect.bottom, selRect.bottom);
             const GAP_ABOVE = 8;
-            const GAP_BELOW = 10;
+            const GAP_BELOW = 14;
 
             const spaceAbove = Math.max(0, zoneTop - margin - GAP_ABOVE);
             const spaceBelow = Math.max(0, vh - zoneBottom - margin - GAP_BELOW);
-            const panelHeight = panel.offsetHeight || 90;
 
-            // Prefer the toolbar's own side first; flip ONLY strictly outside the opposite side of the exclusion zone
-            const preferBottom = !!tooltipOnBottom;
-            let placeBottom = preferBottom;
-            if (!preferBottom) {
-                if (panelHeight > spaceAbove && spaceBelow > spaceAbove) {
-                    placeBottom = true;
+            // Reserve realistic expected height for content cards so "Translating..." never picks a side that flips later!
+            const minExpectedH = isContentCard ? (panel._isSingleWordCard ? 230 : 120) : 0;
+            const actualH = panel.offsetHeight || 0;
+            const effectiveH = Math.max(actualH, minExpectedH);
+
+            let placeBottom;
+            if (panel._lockedSide === 'bottom' || panel._lockedSide === 'top') {
+                const lockedIsBottom = panel._lockedSide === 'bottom';
+                const availLocked = lockedIsBottom ? spaceBelow : spaceAbove;
+                const availOther = lockedIsBottom ? spaceAbove : spaceBelow;
+                // Only flip an already-visible card if it genuinely overflows and the opposite side has much more room
+                if (actualH > availLocked + 24 && availOther > availLocked + 60) {
+                    placeBottom = !lockedIsBottom;
+                    panel._lockedSide = placeBottom ? 'bottom' : 'top';
+                } else {
+                    placeBottom = lockedIsBottom;
                 }
             } else {
-                if (panelHeight > spaceBelow && spaceAbove > spaceBelow) {
-                    placeBottom = false;
+                const preferBottom = !!tooltipOnBottom;
+                if (!preferBottom) {
+                    placeBottom = effectiveH > spaceAbove && spaceBelow > spaceAbove;
+                } else {
+                    placeBottom = !(effectiveH > spaceBelow && spaceAbove > spaceBelow);
                 }
+                panel._lockedSide = placeBottom ? 'bottom' : 'top';
             }
 
             // Cap inner scrollable container BEFORE anchoring so card always fits cleanly outside selection
@@ -386,6 +454,7 @@ function revealHoverPanel(panel, reposition) {
 
 function hideHoverPanel(panel) {
     panel._isVisible = false;
+    panel._lockedSide = null;
     panel.style.opacity = '0';
     panel.style.pointerEvents = 'none';
 

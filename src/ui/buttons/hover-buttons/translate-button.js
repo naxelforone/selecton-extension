@@ -202,6 +202,7 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
         hoverDelay
     );
     liveTranslationPanel.classList.add('selecton-hover-panel-content');
+    liveTranslationPanel._isSingleWordCard = isLikelySingleWordForDict(word);
     translateButton.appendChild(liveTranslationPanel);
 
     // Speculative prefetch for words & short phrases so hover / Tab feels instant!
@@ -214,12 +215,13 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
     }
 
     // Immediate open & pin when invoked via Tab or "Display translate immediately"
+    // Start fetch immediately so cached entries resolve BEFORE the card even paints!
     if (autoOpen) {
+        ensureFetched();
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
                 if (mySessionId !== tooltipSessionId || !liveTranslationPanel.isConnected) return;
                 liveTranslationPanel._revealAndPin();
-                ensureFetched();
             });
         });
     }
