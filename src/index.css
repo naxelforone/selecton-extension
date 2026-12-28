@@ -569,8 +569,8 @@
 /* Automatically resize the translation hover panel according to the context */
 .selecton-hover-panel-content {
   width: max-content !important;
-  max-width: min(440px, calc(100vw - 16px)) !important;
-  min-width: 150px;
+  max-width: min(340px, calc(100vw - 16px)) !important;
+  min-width: 180px;
   white-space: normal !important;
   line-height: 1.4 !important;
   box-sizing: border-box !important;
@@ -615,29 +615,29 @@
 
 .selecton-live-translation {
   font-family: var(--selecton-font-family, 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif) !important;
-  font-size: 13.5px !important;
-  font-weight: 500 !important;
+  font-size: 14.5px !important;
+  font-weight: 600 !important;
   color: var(--selecton-secondary-color) !important;
-  line-height: 1.45 !important;
-  letter-spacing: -0.005em !important;
+  line-height: 1.4 !important;
+  letter-spacing: -0.01em !important;
   word-break: break-word !important;
 }
 
 .selecton-dict-section {
-  margin-top: 8px !important;
-  padding-top: 7px !important;
+  margin-top: 9px !important;
+  padding-top: 8px !important;
   border-top: 1px solid var(--selecton-divider-color, var(--selection-button-background-hover)) !important;
   color: var(--selection-button-foreground) !important;
   font-size: 12.5px !important;
-  line-height: 1.42 !important;
+  line-height: 1.45 !important;
 }
 
 .selecton-dict-meta {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  margin-bottom: 4px !important;
-  opacity: 0.8 !important;
+  margin-bottom: 5px !important;
+  opacity: 0.85 !important;
 }
 
 .selecton-dict-phonetic {
@@ -646,16 +646,21 @@
 }
 
 .selecton-dict-pos {
-  font-style: italic !important;
+  display: inline-block !important;
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+  background: var(--selecton-accent-soft, rgba(123, 179, 255, 0.14)) !important;
+  font-style: normal !important;
   font-weight: 600 !important;
-  font-size: 11.5px !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.02em !important;
   color: var(--selecton-secondary-color) !important;
-  margin-top: 5px !important;
+  margin: 6px 0 3px !important;
 }
 
 .selecton-dict-def {
   margin: 2px 0 3px 0 !important;
-  opacity: 0.9 !important;
+  opacity: 0.92 !important;
 }
 
 .selecton-dict-synonyms {

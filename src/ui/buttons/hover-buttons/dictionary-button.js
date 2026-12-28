@@ -88,7 +88,8 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
             if (res.cached) {
                 const badge = document.createElement('span');
                 badge.className = 'selecton-panel-badge';
-                badge.textContent = '⚡ cached';
+                badge.textContent = '⚡';
+                badge.title = 'From cache';
                 header.appendChild(badge);
             }
 
@@ -109,14 +110,9 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
                 container.textContent = fallbackDef;
             }
 
-            if (!definitionPanel._panelOnBottom) {
-                definitionPanel.appendChild(header);
-                definitionPanel.appendChild(container);
-            } else {
-                header.classList.add('panel-header-bottom');
-                definitionPanel.appendChild(container);
-                definitionPanel.appendChild(header);
-            }
+            // Always keep the quiet metadata header cleanly at the top of the card
+            definitionPanel.appendChild(header);
+            definitionPanel.appendChild(container);
 
             if (definitionPanel._reposition) {
                 requestAnimationFrame(() => definitionPanel._reposition());

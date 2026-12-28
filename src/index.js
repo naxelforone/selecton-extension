@@ -294,7 +294,8 @@ function initMouseListeners() {
         document.documentElement.style.setProperty('--selecton-outline-color', isDarkTooltip ? 'rgba(255,255,255, 0.2)' : 'rgba(0,0,0, 0.2)');
         document.documentElement.style.setProperty('--selecton-divider-color', isDarkTooltip ? 'rgba(255,255,255, 0.12)' : 'rgba(0,0,0, 0.10)');
         document.documentElement.style.setProperty('--selecton-info-panel-color', isDarkTooltip ? 'rgba(255,255,255, 0.7)' : 'rgba(0,0,0, 0.7)');
-        document.documentElement.style.setProperty('--selecton-shadow', '0 6px 20px rgba(0, 0, 0, 0.22)');
+        document.documentElement.style.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(0, 0, 0, 0.32), 0 4px 12px -4px rgba(0, 0, 0, 0.18)');
+        document.documentElement.style.setProperty('--selecton-accent-soft', isDarkTooltip ? 'rgba(123, 179, 255, 0.14)' : 'rgba(37, 99, 235, 0.10)');
         secondaryColor = isDarkTooltip ? '#7bb3ff' : '#2563eb';
       } else {
         /// Minimalist default palette (obsidian on dark sites, crisp white on light sites)
@@ -305,7 +306,8 @@ function initMouseListeners() {
           document.documentElement.style.setProperty('--selecton-outline-color', 'rgba(255, 255, 255, 0.11)');
           document.documentElement.style.setProperty('--selecton-divider-color', 'rgba(255, 255, 255, 0.08)');
           document.documentElement.style.setProperty('--selecton-info-panel-color', 'rgba(236, 239, 244, 0.56)');
-          document.documentElement.style.setProperty('--selecton-shadow', '0 8px 24px rgba(0, 0, 0, 0.42)');
+          document.documentElement.style.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(0, 0, 0, 0.50), 0 4px 12px -4px rgba(0, 0, 0, 0.32)');
+          document.documentElement.style.setProperty('--selecton-accent-soft', 'rgba(123, 179, 255, 0.14)');
           secondaryColor = '#7bb3ff';
           isDarkTooltip = true;
         } else {
@@ -315,7 +317,8 @@ function initMouseListeners() {
           document.documentElement.style.setProperty('--selecton-outline-color', 'rgba(15, 23, 42, 0.11)');
           document.documentElement.style.setProperty('--selecton-divider-color', 'rgba(15, 23, 42, 0.08)');
           document.documentElement.style.setProperty('--selecton-info-panel-color', 'rgba(26, 29, 36, 0.54)');
-          document.documentElement.style.setProperty('--selecton-shadow', '0 6px 20px rgba(15, 23, 42, 0.12)');
+          document.documentElement.style.setProperty('--selecton-shadow', '0 12px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.08)');
+          document.documentElement.style.setProperty('--selecton-accent-soft', 'rgba(37, 99, 235, 0.10)');
           secondaryColor = '#2563eb';
           isDarkTooltip = false;
         }

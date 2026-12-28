@@ -47,7 +47,7 @@ function renderDictionarySection(container, dictionary) {
         section.appendChild(meta);
     }
 
-    for (const meaning of dictionary.meanings.slice(0, 3)) {
+    for (const meaning of dictionary.meanings.slice(0, 2)) {
         if (meaning.partOfSpeech) {
             const pos = document.createElement('div');
             pos.className = 'selecton-dict-pos';
@@ -274,7 +274,8 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     if (res.cached) {
         const badge = document.createElement('span');
         badge.className = 'selecton-panel-badge';
-        badge.textContent = res.fuzzy ? '⚡ stem' : '⚡ cached';
+        badge.textContent = res.fuzzy ? '⚡ stem' : '⚡';
+        badge.title = res.fuzzy ? 'Matched from cached base word' : 'From cache';
         actions.appendChild(badge);
     }
 
@@ -293,7 +294,7 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
             e.preventDefault();
             try {
                 copyManuallyToClipboard(translated);
-                copyBtn.textContent = '✓';
+                copyBtn.textContent = '✓ Copied';
                 setTimeout(() => {
                     if (copyBtn.isConnected) copyBtn.textContent = 'Copy';
                 }, 900);
@@ -318,14 +319,9 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         renderDictionarySection(container, res.dictionary);
     }
 
-    if (!liveTranslationPanel._panelOnBottom) {
-        liveTranslationPanel.appendChild(header);
-        liveTranslationPanel.appendChild(container);
-    } else {
-        header.classList.add('panel-header-bottom');
-        liveTranslationPanel.appendChild(container);
-        liveTranslationPanel.appendChild(header);
-    }
+    // Always keep the quiet metadata header cleanly at the top of the card
+    liveTranslationPanel.appendChild(header);
+    liveTranslationPanel.appendChild(container);
 
     if (liveTranslationPanel._reposition) {
         requestAnimationFrame(() => liveTranslationPanel._reposition());

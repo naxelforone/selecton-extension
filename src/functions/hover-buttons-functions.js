@@ -20,8 +20,17 @@ function hideHoverIndicator(indicator) {
     indicator.style.opacity = 0;
 }
 
-function getStaticPanelVerticalShift() {
-    return configs.showInfoPanel ? 'calc(100% + 4px)' : 'calc(100% + 4px)';
+function getSafeSelectionRect(fallbackRect) {
+    try {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+            const r = sel.getRangeAt(0).getBoundingClientRect();
+            if (r && (r.width > 0 || r.height > 0)) {
+                return r;
+            }
+        }
+    } catch (_) {}
+    return fallbackRect;
 }
 
 function createHoverPanelForButton(
@@ -37,11 +46,10 @@ function createHoverPanelForButton(
 ) {
     let timerToRemovePanel, timeoutToRevealPanel;
     const hoverIndicator = revealAfterDelay ? addAstrixToHoverButton(button) : undefined;
-    const staticPanelVerticalShift = getStaticPanelVerticalShift();
 
     const panel = document.createElement('div');
     panel.className = 'hover-vertical-tooltip selecton-entity';
-    panel.style.borderRadius = `${configs.useCustomStyle ? configs.borderRadius : 10}px`;
+    panel.style.borderRadius = `${configs.useCustomStyle ? configs.borderRadius : 12}px`;
     panel.style.opacity = '0';
     panel.style.visibility = 'collapse';
     panel.style.width = 'max-content';
@@ -53,16 +61,17 @@ function createHoverPanelForButton(
     panel._isPinned = false;
     panel._repositioning = false;
     panel._lastMaxHeight = 0;
+    panel._staticPanelMode = !!staticPanelMode;
 
     if (initialHtml) panel.innerHTML = initialHtml;
 
     if (tooltipOnBottom) {
-        panel.style.top = staticPanelMode ? staticPanelVerticalShift : 'calc(100% + 4px)';
+        panel.style.top = 'calc(100% + 8px)';
         panel.style.bottom = 'unset';
         panel.classList.add('panel-on-bottom');
         panel.classList.remove('panel-on-top');
     } else {
-        panel.style.bottom = staticPanelMode ? staticPanelVerticalShift : 'calc(100% + 4px)';
+        panel.style.bottom = 'calc(100% + 8px)';
         panel.style.top = 'unset';
         panel.classList.add('panel-on-top');
         panel.classList.remove('panel-on-bottom');
@@ -84,27 +93,44 @@ function createHoverPanelForButton(
         repositionHoverPanel(panel, button, staticPanelMode);
     }
 
-    function revealNow(pin = false) {
+    function cancelTimers() {
         try {
             clearTimeout(timerToRemovePanel);
             clearTimeout(timeoutToRevealPanel);
-        } catch (e) {}
+        } catch (_) {}
         timerToRemovePanel = null;
         timeoutToRevealPanel = null;
+    }
+
+    function scheduleHide(delayMs = 320) {
+        try {
+            clearTimeout(timeoutToRevealPanel);
+        } catch (_) {}
+        timeoutToRevealPanel = null;
+        if (panel._isPinned) return;
+        try {
+            clearTimeout(timerToRemovePanel);
+        } catch (_) {}
+        timerToRemovePanel = setTimeout(() => {
+            if (!panel || !panel.isConnected) return;
+            hideNow(false);
+        }, delayMs);
+    }
+
+    function revealNow(pin = false) {
+        cancelTimers();
 
         if (pin) {
             panel._isPinned = true;
             if (button) button.classList.add('highlighted-popup-button');
         }
 
-        // If already visible, do NOT reset opacity/visibility or re-trigger onHoverCallback (prevents reload/flicker!)
         if (panel._isVisible) {
             if (revealAfterDelay) hideHoverIndicator(hoverIndicator);
             if (onHoverCallback) onHoverCallback();
             return;
         }
 
-        // Ensure parent button doesn't clip horizontally shifted panels
         if (button) {
             button.classList.remove('button-with-top-hover-panel', 'button-with-bottom-hover-panel');
             button.classList.add('higher-z-index');
@@ -116,13 +142,7 @@ function createHoverPanelForButton(
     }
 
     function hideNow(force = false) {
-        try {
-            clearTimeout(timerToRemovePanel);
-            clearTimeout(timeoutToRevealPanel);
-        } catch (e) {}
-        timerToRemovePanel = null;
-        timeoutToRevealPanel = null;
-
+        cancelTimers();
         if (!force && panel._isPinned) return;
         panel._isPinned = false;
         if (button) {
@@ -154,7 +174,15 @@ function createHoverPanelForButton(
         });
     });
 
-    // Attach ResizeObserver so async translation/dictionary content stays cleanly clamped inside viewport
+    // Keep panel alive when pointer crosses over the unobstructed selected text into the card
+    panel.addEventListener('mouseenter', () => {
+        cancelTimers();
+    });
+    panel.addEventListener('mouseleave', () => {
+        scheduleHide(260);
+    });
+
+    // Auto-reposition when async content arrives or resizes
     if (typeof ResizeObserver !== 'undefined') {
         try {
             const ro = new ResizeObserver(() => {
@@ -164,23 +192,8 @@ function createHoverPanelForButton(
             });
             ro.observe(panel);
             panel._selectonResizeObserver = ro;
-        } catch (e) {}
+        } catch (_) {}
     }
-
-    // Initial vertical placement check after attach
-    setTimeout(() => {
-        if (!panel.isConnected) return;
-        if (!configs.verticalLayoutTooltip) {
-            if (tooltipOnBottom) {
-                movePanelToBottom(panel, button, staticPanelMode);
-            } else if (button) {
-                const btnRect = button.getBoundingClientRect();
-                if (btnRect.top < 110) {
-                    movePanelToBottom(panel, button, staticPanelMode);
-                }
-            }
-        }
-    }, 20);
 
     if (staticPanelMode) {
         setTimeout(() => {
@@ -204,39 +217,23 @@ function createHoverPanelForButton(
             });
         }
 
-        // Use mouseenter / mouseleave (do NOT bubble from children inside panel!)
         button.addEventListener('mouseenter', () => {
-            try {
-                clearTimeout(timerToRemovePanel);
-                clearTimeout(timeoutToRevealPanel);
-            } catch (e) {}
-            timerToRemovePanel = null;
-
+            cancelTimers();
             if (panel._isVisible) return;
-
             timeoutToRevealPanel = setTimeout(() => {
                 revealNow(false);
             }, delayToRevealOnHover);
         });
 
         button.addEventListener('mouseleave', () => {
-            try {
-                clearTimeout(timeoutToRevealPanel);
-            } catch (e) {}
-            timeoutToRevealPanel = null;
-
-            if (panel._isPinned) return;
-
-            timerToRemovePanel = setTimeout(() => {
-                if (!panel || !panel.isConnected) return;
-                hideNow(false);
-            }, 180);
+            // Give generous grace time so moving pointer across the visible selected text into the card never closes it
+            scheduleHide(320);
         });
 
         button.addEventListener('mousedown', () => {
             try {
                 clearTimeout(timeoutToRevealPanel);
-            } catch (e) {}
+            } catch (_) {}
             timeoutToRevealPanel = null;
         });
     }
@@ -244,33 +241,28 @@ function createHoverPanelForButton(
     return panel;
 }
 
-function movePanelToTop(panel, staticPanelMode = false) {
-    panel.style.top = 'unset';
-    panel.style.bottom = staticPanelMode ? getStaticPanelVerticalShift() : 'calc(100% + 4px)';
+function movePanelToTop(panel) {
     panel._panelOnBottom = false;
     panel.classList.add('panel-on-top');
     panel.classList.remove('panel-on-bottom');
 }
 
-function movePanelToBottom(panel, button, staticPanelMode = false) {
-    panel.style.bottom = 'unset';
-    panel.style.top = staticPanelMode ? getStaticPanelVerticalShift() : 'calc(100% + 4px)';
+function movePanelToBottom(panel, button) {
     panel._panelOnBottom = true;
     panel.classList.add('panel-on-bottom');
     panel.classList.remove('panel-on-top');
-
     if (button) button.classList.add('higher-z-index');
     else if (panel.parentNode) panel.parentNode.classList.add('higher-z-index');
 }
 
-function checkHoverPanelToOverflowOnTop(panel, button, staticPanelMode = false) {
+function checkHoverPanelToOverflowOnTop(panel, button) {
     try {
         if (panel.getBoundingClientRect().top < (SELECTON_EDGE_MARGIN || 8)) {
-            movePanelToBottom(panel, button, staticPanelMode);
+            movePanelToBottom(panel, button);
             return true;
         }
         return false;
-    } catch (e) {
+    } catch (_) {
         return false;
     }
 }
@@ -285,7 +277,10 @@ function repositionHoverPanel(panel, button, staticPanelMode = false) {
             ? getViewportSize()
             : { vw: window.innerWidth, vh: window.innerHeight };
 
-        const maxAllowedW = Math.max(140, Math.min(460, vw - margin * 2));
+        const isContentCard = panel.classList.contains('selecton-hover-panel-content');
+        const maxAllowedW = isContentCard
+            ? Math.max(180, Math.min(340, vw - margin * 2))
+            : Math.max(140, Math.min(460, vw - margin * 2));
         panel.style.maxWidth = `${maxAllowedW}px`;
 
         const btnRect = button && button.isConnected
@@ -293,30 +288,63 @@ function repositionHoverPanel(panel, button, staticPanelMode = false) {
             : panel.getBoundingClientRect();
 
         if (!configs.verticalLayoutTooltip) {
-            const spaceAbove = Math.max(0, btnRect.top - margin - 6);
-            const spaceBelow = Math.max(0, vh - btnRect.bottom - margin - 6);
-            const panelHeight = panel.offsetHeight || 0;
+            const selRect = getSafeSelectionRect(btnRect);
 
-            if (!panel._panelOnBottom && panelHeight > spaceAbove && spaceBelow > spaceAbove) {
-                movePanelToBottom(panel, button, staticPanelMode);
-            } else if (panel._panelOnBottom && panelHeight > spaceBelow && spaceAbove > spaceBelow) {
-                movePanelToTop(panel, staticPanelMode);
+            // Protected exclusion zone: BOTH the toolbar button AND the selected text!
+            const zoneTop = Math.min(btnRect.top, selRect.top);
+            const zoneBottom = Math.max(btnRect.bottom, selRect.bottom);
+            const GAP_ABOVE = 8;
+            const GAP_BELOW = 10;
+
+            const spaceAbove = Math.max(0, zoneTop - margin - GAP_ABOVE);
+            const spaceBelow = Math.max(0, vh - zoneBottom - margin - GAP_BELOW);
+            const panelHeight = panel.offsetHeight || 90;
+
+            // Prefer the toolbar's own side first; flip ONLY strictly outside the opposite side of the exclusion zone
+            const preferBottom = !!tooltipOnBottom;
+            let placeBottom = preferBottom;
+            if (!preferBottom) {
+                if (panelHeight > spaceAbove && spaceBelow > spaceAbove) {
+                    placeBottom = true;
+                }
+            } else {
+                if (panelHeight > spaceBelow && spaceAbove > spaceBelow) {
+                    placeBottom = false;
+                }
             }
 
-            // Cap inner scrollable container height (only update if changed by > 2px to avoid ResizeObserver thrashing)
-            const availH = panel._panelOnBottom ? spaceBelow : spaceAbove;
+            // Cap inner scrollable container BEFORE anchoring so card always fits cleanly outside selection
+            const availSpace = placeBottom ? spaceBelow : spaceAbove;
             const inner = panel.querySelector('.selecton-hover-panel-container');
-            if (inner && availH > 60) {
-                const newMaxH = Math.round(Math.max(70, Math.min(360, availH - 30)));
+            if (inner && availSpace > 40) {
+                const newMaxH = Math.round(Math.max(64, Math.min(300, availSpace - 42)));
                 if (Math.abs((panel._lastMaxHeight || 0) - newMaxH) > 2) {
                     panel._lastMaxHeight = newMaxH;
                     inner.style.maxHeight = `${newMaxH}px`;
                 }
             }
 
-            // Pure mathematical horizontal clamping via button-local `left` (zero transform transition lag!)
+            if (placeBottom) {
+                movePanelToBottom(panel, button);
+                const topOffset = (zoneBottom + GAP_BELOW) - btnRect.top;
+                panel.style.top = `${Math.round(topOffset)}px`;
+                panel.style.bottom = 'unset';
+            } else {
+                movePanelToTop(panel);
+                const bottomOffset = btnRect.bottom - (zoneTop - GAP_ABOVE);
+                panel.style.bottom = `${Math.round(bottomOffset)}px`;
+                panel.style.top = 'unset';
+            }
+
+            // Horizontal clamping: center content cards over selected text; keep action menus edge-aligned
             const panelWidth = Math.min(maxAllowedW, panel.offsetWidth || maxAllowedW);
-            let targetLeft = panel._reverseOrder ? btnRect.left : (btnRect.right - panelWidth);
+            let targetLeft;
+            if (isContentCard && !staticPanelMode) {
+                const selCenterX = (selRect.left + selRect.right) / 2;
+                targetLeft = selCenterX - (panelWidth / 2);
+            } else {
+                targetLeft = panel._reverseOrder ? btnRect.left : (btnRect.right - panelWidth);
+            }
 
             if (targetLeft + panelWidth > vw - margin) {
                 targetLeft = vw - margin - panelWidth;
@@ -329,7 +357,7 @@ function repositionHoverPanel(panel, button, staticPanelMode = false) {
             panel.style.left = `${Math.round(targetLeft - btnRect.left)}px`;
             panel.style.transform = 'none';
         }
-    } catch (e) {
+    } catch (_) {
         // Non-fatal
     } finally {
         panel._repositioning = false;
@@ -346,7 +374,6 @@ function revealHoverPanel(panel, reposition) {
     panel.style.visibility = 'visible';
     panel.style.transform = 'none';
 
-    // Clamp mathematically BEFORE painting visible opacity to prevent any jump/cutoff flash
     if (reposition) reposition();
 
     requestAnimationFrame(() => {
