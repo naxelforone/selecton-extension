@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
+const distDir = path.join(root, 'dist');
+
+// 1. Validate dist/manifest.json (MV3 Brave/Chrome compliance)
+const manifestPath = path.join(distDir, 'manifest.json');
+assert.ok(fs.existsSync(manifestPath), 'dist/manifest.json missing');
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+assert.equal(manifest.manifest_version, 3, 'manifest_version must be 3');
+assert.equal(manifest.background?.service_worker, 'background.js', 'service_worker missing');
+assert.equal(manifest.background?.scripts, undefined, 'background.scripts must be stripped for Brave/Chrome');
+assert.equal(manifest.browser_specific_settings, undefined, 'browser_specific_settings must be stripped for Brave/Chrome');
+assert.equal(manifest.content_scripts?.[0]?.run_at, 'document_idle', 'run_at must be document_idle');
+assert.ok(
+  manifest.content_security_policy?.extension_pages?.includes("'wasm-unsafe-eval'"),
+  "CSP must include 'wasm-unsafe-eval'"
+);
+console.log('✓ manifest.json MV3 Brave validation passed');
+
+// 2. Validate English UI locale (UI intentionally kept in English per user preference)
+const enMsg = JSON.parse(fs.readFileSync(path.join(distDir, '_locales/en/messages.json'), 'utf8'));
+assert.ok(Object.keys(enMsg).length > 100, 'en locale must be populated');
+assert.equal(manifest.default_locale, 'en', 'default_locale must be en');
+assert.ok(!fs.existsSync(path.join(distDir, '_locales/id')), 'dist/_locales/id must not exist so UI stays English');
+console.log(`✓ English UI locale validated (${Object.keys(enMsg).length} keys, no id UI override)`);
+
+// 3. Validate dist/content.js and dist/background.js safety checks
+const contentJs = fs.readFileSync(path.join(distDir, 'content.js'), 'utf8');
+const backgroundJs = fs.readFileSync(path.join(distDir, 'background.js'), 'utf8');
+assert.ok(!contentJs.includes('new Function('), 'content.js must NOT contain unsafe new Function(');
+assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
+console.log('✓ Security checks passed (no new Function in content.js, no window.open in background.js)');
+
+// 4. Load and test dist/wasm/selecton_core.wasm directly
+const wasmPath = path.join(distDir, 'wasm/selecton_core.wasm');
+assert.ok(fs.existsSync(wasmPath), 'dist/wasm/selecton_core.wasm missing');
+const wasmBytes = fs.readFileSync(wasmPath);
+assert.ok(wasmBytes.length < 300 * 1024, `WASM too large: ${wasmBytes.length} bytes`);
+const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+const ex = instance.exports;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function callWasm(fn, payload) {
+  let outPacked;
+  if (payload === undefined) {
+    outPacked = fn();
+  } else {
+    const bytes = enc.encode(typeof payload === 'string' ? payload : JSON.stringify(payload));
+    const ptr = ex.alloc(bytes.length || 1);
+    new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+    outPacked = fn(ptr, bytes.length);
+    ex.dealloc(ptr, bytes.length || 1);
+  }
+  const outPtr = Number((outPacked >> 32n) & 0xffffffffn);
+  const outLen = Number(outPacked & 0xffffffffn);
+  const text = dec.decode(new Uint8Array(ex.memory.buffer, outPtr, outLen));
+  ex.free_result(outPtr, outLen);
+  return JSON.parse(text);
+}
+
+const rates = {
+  USD: 1.0,
+  EUR: 0.92,
+  GBP: 0.79,
+  AUD: 1.53,
+  RUB: 92.0,
+  IDR: 15700.0,
+};
+
+function analyze(text, overrides = {}) {
+  return callWasm(ex.wasm_analyze_and_convert, {
+    text,
+    preferredMetricsSystem: 'metric',
+    bidirectionalUnits: true,
+    convertCurrencies: true,
+    convertMetrics: true,
+    convertTime: true,
+    performMath: true,
+    primaryCurrency: 'IDR',
+    secondaryCurrency: 'USD',
+    rates,
+    localTzOffsetMinutes: 420, // WIB UTC+7
+    ...overrides,
+  });
+}
+
+// Screenshot & test-page unit conversions
+assert.equal(analyze('205lbs').unit.targetUnit, 'kg');
+assert.ok(Math.abs(analyze('205lbs').unit.convertedValue - 92.99) < 0.05);
+assert.equal(analyze('93kg').unit.targetUnit, 'lbs');
+assert.ok(Math.abs(analyze('93kg').unit.convertedValue - 205.03) < 0.1);
+assert.equal(analyze('102.2°F').unit.targetUnit, '°C');
+assert.ok(Math.abs(analyze('102.2°F').unit.convertedValue - 39.0) < 0.05);
+assert.equal(analyze('39°C').unit.targetUnit, '°F');
+assert.ok(Math.abs(analyze('39°C').unit.convertedValue - 102.2) < 0.05);
+assert.equal(analyze('-40°F').unit.convertedValue, -40);
+assert.equal(analyze('62.14mph — 100km/h').unit.targetUnit, 'km/h');
+assert.ok(Math.abs(analyze('62.14mph — 100km/h').unit.convertedValue - 100) < 0.05);
+assert.equal(analyze('60 miles').unit.targetUnit, 'km');
+assert.ok(Math.abs(analyze('60 miles').unit.convertedValue - 96.56) < 0.05);
+assert.equal(analyze('2.5 gal').unit.targetUnit, 'L');
+assert.equal(analyze('4 qt').unit.targetUnit, 'L');
+assert.equal(analyze('3.79 L').unit.targetUnit, 'gal');
+assert.equal(analyze(`5'10"`).unit.targetUnit, 'cm');
+
+// Indonesian units
+assert.equal(analyze('5 ons').unit.targetUnit, 'g');
+assert.equal(analyze('5 ons').unit.convertedValue, 500);
+assert.equal(analyze('10 inci').unit.targetUnit, 'cm');
+assert.equal(analyze('10 inci').unit.convertedValue, 25.4);
+
+// Currencies (including Indonesian formats & screenshot 7 fix)
+assert.equal(analyze('71,52 AUD').currency.targetCurrency, 'IDR');
+assert.equal(analyze('$71,52').currency.targetCurrency, 'IDR');
+assert.ok(!analyze('$71,52').currency.formattedAmount.includes('.'), 'IDR formatted integer expected');
+assert.equal(analyze('$71,52', { primaryCurrency: 'USD', secondaryCurrency: '—' }).currency.targetCurrency, 'EUR');
+assert.equal(analyze('248 dollars').currency.fromCurrency, 'USD');
+assert.equal(analyze('3334,29 RUB').currency.fromCurrency, 'RUB');
+assert.equal(analyze('2 million euros').currency.originalAmount, 2_000_000);
+assert.equal(analyze('5,000.99 GBP').currency.originalAmount, 5000.99);
+assert.equal(analyze('Rp 50.000,-').currency.targetCurrency, 'USD');
+assert.equal(analyze('Rp 50.000,-').currency.originalAmount, 50_000);
+assert.equal(analyze('Rp 150rb').currency.originalAmount, 150_000);
+assert.equal(analyze('2,5 jt IDR').currency.originalAmount, 2_500_000);
+
+// Time (WIB UTC+7)
+assert.equal(analyze('10:00 UTC').time.converted, '17:00');
+assert.equal(analyze('3:30 PM').time.converted, '15:30');
+assert.equal(analyze('19:00', { preferredMetricsSystem: 'imperial' }).time.converted, '7:00 PM');
+
+// Safe Math
+assert.equal(analyze('(12 + 8) * 3 / 2').math.value, 30);
+assert.equal(analyze('+628123456789').math, null);
+
+// Classification
+assert.equal(analyze('ephemeral').classification.isSingleWord, true);
+assert.equal(analyze('ephemeral').classification.isLikelyIndonesian, false);
+assert.equal(analyze('sementara').classification.isSingleWord, true);
+assert.equal(analyze('sementara').classification.isLikelyIndonesian, true);
+assert.equal(analyze('fana').classification.isLikelyIndonesian, true);
+
+// Cache exact + Indonesian stem + export/import
+callWasm(ex.wasm_cache_clear);
+callWasm(ex.wasm_cache_put, {
+  kind: 'translate',
+  text: 'makan',
+  targetLang: 'en',
+  entry: { translation: 'eat', srcLang: 'id', provider: 'Google Translate', timestampMs: Date.now() },
+  maxEntries: 2000,
+});
+const exactHit = callWasm(ex.wasm_cache_get, { kind: 'translate', text: 'MAKAN', targetLang: 'en', nowMs: Date.now(), allowFuzzy: true });
+assert.equal(exactHit.hit, true);
+assert.equal(exactHit.fuzzy, false);
+assert.equal(exactHit.entry.translation, 'eat');
+
+const stemHit = callWasm(ex.wasm_cache_get, { kind: 'translate', text: 'makannya', targetLang: 'en', nowMs: Date.now(), allowFuzzy: true });
+assert.equal(stemHit.hit, true);
+assert.equal(stemHit.fuzzy, true);
+assert.equal(stemHit.entry.translation, 'eat');
+
+const exported = callWasm(ex.wasm_cache_export);
+callWasm(ex.wasm_cache_clear);
+assert.equal(callWasm(ex.wasm_cache_stats).entries, 0);
+callWasm(ex.wasm_cache_import, JSON.stringify(exported));
+assert.equal(callWasm(ex.wasm_cache_stats).entries, 1);
+
+// HTML stripper & id.wiktionary KBBI extractor
+const stripped = callWasm(ex.wasm_strip_html, { html: '<b>Hello</b> &amp; <i>world</i>&nbsp;!' });
+assert.equal(stripped.text, 'Hello & world !');
+const kbbi = callWasm(ex.wasm_extract_id_wiktionary, {
+  extract: '\n== Bahasa Indonesia ==\n\ndapat rusak (hilang, mati); tidak kekal\n\n“fana” di Kamus Besar Bahasa Indonesia, edisi VI.\n\n== Bahasa Nias ==\n\nsenapan\n',
+});
+assert.equal(kbbi.definitions.length, 1);
+assert.ok(kbbi.definitions[0].includes('tidak kekal'));
+
+console.log(`✓ ALL WASM assertions passed! (${(wasmBytes.length / 1024).toFixed(2)} KB)`);

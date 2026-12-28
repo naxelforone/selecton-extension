@@ -372,9 +372,16 @@ function initMouseListeners() {
       console.log(error);
   }
 
-  /// Hide tooltip on scroll
-  // document.addEventListener('wheel', hideOnScrollListener);
-  document.addEventListener('scroll', hideOnScrollListener, { passive: true });
+  /// Hide tooltip on scroll (passive + rAF throttled for Brave perf)
+  let _scrollRafPending = false;
+  document.addEventListener('scroll', function () {
+    if (tooltipIsShown == false || _scrollRafPending) return;
+    _scrollRafPending = true;
+    requestAnimationFrame(() => {
+      _scrollRafPending = false;
+      hideOnScrollListener();
+    });
+  }, { passive: true });
 
   function hideOnScrollListener(e) {
     if (tooltipIsShown == false) return;
@@ -393,14 +400,51 @@ function initMouseListeners() {
     recreateTooltip();
   }
 
-  /// Hide tooltip on window resize
-  window.addEventListener('resize', function (e) {
-    if (tooltipIsShown == false) return;
+  /// Hide tooltip on window resize (passive + rAF throttled)
+  let _resizeRafPending = false;
+  window.addEventListener('resize', function () {
+    if (tooltipIsShown == false || _resizeRafPending) return;
+    _resizeRafPending = true;
+    requestAnimationFrame(() => {
+      _resizeRafPending = false;
+      if (tooltipIsShown == false) return;
+      hideTooltip(false);
+      hideDragHandles(false);
+      recreateTooltip();
+    });
+  }, { passive: true });
 
-    hideTooltip(false);
-    hideDragHandles(false);
-    recreateTooltip();
-  });
+  /// Ctrl+Space shortcut: instant auto-translate & pin for selected word/phrase
+  document.addEventListener('keydown', function (e) {
+    if (!configs.enabled || !configs.ctrlSpaceAutoTranslate) return;
+    const isCtrlSpace = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ');
+    if (!isCtrlSpace) return;
+
+    const sel = window.getSelection();
+    const selText = sel ? sel.toString().trim() : '';
+    if (!selText) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (tooltipIsShown && activeTranslatePanelController && activeTranslatePanelController.isConnected) {
+      if (activeTranslatePanelController._togglePin) {
+        activeTranslatePanelController._togglePin();
+      }
+      return;
+    }
+
+    selection = sel;
+    selectedText = selText;
+    isTextFieldFocused = false;
+    setCssStyles();
+    createTooltip(null, false, { autoOpenTranslate: true });
+    setTimeout(() => {
+      if (!document.documentElement.style.getPropertyValue('--selecton-font-size')) {
+        setDocumentStyles();
+      }
+    }, 0);
+  }, true);
 
   /// Hide tooltip on drag start
   document.addEventListener('dragstart', function (e) {
@@ -417,6 +461,7 @@ function initMouseListeners() {
       if (tooltipIsShown == false) return;
       if (e.key == 'Control') return;
       if (e.shiftKey) return;
+      if (configs.ctrlSpaceAutoTranslate && e.ctrlKey && !e.altKey && !e.metaKey && (e.code === 'Space' || e.key === ' ')) return;
 
       hideTooltip();
       hideDragHandles();

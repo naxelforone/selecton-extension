@@ -1,146 +1,120 @@
 function addDictionaryButton(selectionLength) {
     try {
-
         const locale = configs.languageToTranslate;
-        const wikiUrl = 'https://' + 
-                (locale ? locale + '.' : '') +
-                `wikipedia.org/w/index.php?search=${encodeURIComponent(selectedText)}`;
-        // const wikiButton = addBasicTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl);
-        const wikiButton = addLinkTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl);
-        // wikiButton.setAttribute('id', 'selecton-translate-button');
+        const wikiUrl = 'https://' +
+            (locale ? locale + '.' : '') +
+            `wikipedia.org/w/index.php?search=${encodeURIComponent(selectedText)}`;
+        const dictButton = addLinkTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl);
 
-        /// set fetch on hover listener
         if (selectionLength < 500) {
-            setLiveWikiButton(selectedText, wikiButton);
+            setLiveDictionaryButton(selectedText, dictButton);
         }
-
     } catch (e) {
-        if (configs.debugMode)
-            console.log(e);
+        if (configs.debugMode) console.log(e);
     }
 }
 
-
-function setLiveWikiButton(word, wikiButton) {
+function setLiveDictionaryButton(word, dictButton) {
+    const mySessionId = tooltipSessionId;
     let fetched = false;
-    let definitionPanel = createHoverPanelForButton(wikiButton, `${chrome.i18n.getMessage("searchingDefinitions") ?? 'Searching'}...`, onShow);
-    wikiButton.appendChild(definitionPanel);
+    const definitionPanel = createHoverPanelForButton(
+        dictButton,
+        `<div class="selecton-hover-panel-container">${chrome.i18n.getMessage('searchingDefinitions') ?? 'Searching'}...</div>`,
+        onShow,
+        false,
+        true,
+        false,
+        true,
+        false,
+        configs.delayToRevealTranslateTooltip ?? 220
+    );
+    definitionPanel.classList.add('selecton-hover-panel-content');
+    dictButton.appendChild(definitionPanel);
 
     function onShow() {
-        if (fetched == false) {
-            /// Fetch definition from Wikipedia
+        if (!fetched) {
             fetched = true;
-            fetchDefinition(word, definitionPanel, wikiButton);
+            fetchDefinitionFast(word, definitionPanel, dictButton, mySessionId);
         }
     }
 }
 
-async function fetchDefinition(text, definitionPanel, wikiButton) {
-    let resultDefinition;
-    let nothingFoundLabel = chrome.i18n.getMessage("noDefinitionFound") ?? 'No definition found';
-    let locale = configs.languageToTranslate;
-    let textToSearch = encodeURIComponent(text.replaceAll(' ', '_'));
+function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
+    const nothingFoundLabel = chrome.i18n.getMessage('noDefinitionFound') ?? 'No definition found';
+    const isSingleWord = typeof isLikelySingleWordForDict === 'function'
+        ? isLikelySingleWordForDict(text)
+        : !/\s/.test(text.trim());
 
-    fetchFromWikipedia(locale, (res) => {
-        if (resultDefinition == null || resultDefinition == undefined || resultDefinition == '') {
-            /// try to fetch from english Wiki
-            locale = 'en';
-            fetchFromWikipedia('en', (res2)=>{
-                if (resultDefinition == null || resultDefinition == undefined || resultDefinition == '') {
-                    /// no results found
-                    definitionPanel.innerText = nothingFoundLabel;
-                    return;
-                } else {
-                    onFinish();
-                }
-            });
-        } else {
-            onFinish();
-        }
+    chrome.runtime.sendMessage(
+        {
+            type: 'dictionary_lookup',
+            payload: {
+                text,
+                locale: configs.languageToTranslate || 'en',
+                maxChars: configs.dictionaryButtonResponseCharsAmount ?? 350,
+                cacheEnabled: configs.translationCacheEnabled !== false,
+                cacheMaxEntries: configs.translationCacheMaxEntries || 2000,
+                isSingleWord,
+            },
+        },
+        (res) => {
+            if (mySessionId !== tooltipSessionId || !definitionPanel || !definitionPanel.isConnected) return;
 
-        function onFinish(){
-            /// Set definition view
-            // definitionPanel.innerText = resultDefinition;
-            definitionPanel.innerText = '';
-            definitionPanel.classList.add('selecton-hover-panel-content');
-            // definitionPanel.style.maxWidth = '450%';
-
-            /// If text contains line breaks, align by the left side
-        //     if (resultDefinition.includes(`
-        // `)) definitionPanel.style.textAlign = 'start';
-            // definitionPanel.style.textAlign = 'start';
-        
-            /// Create origin language label
-            // let originLabelWidth = configs.fontSize / 1.5;
-            // let originLabelPadding = 6;
-            // let langLabel;
-            // if (locale !== null && locale !== undefined && locale !== '') {
-            //     langLabel = document.createElement('span');
-            //     langLabel.textContent = locale;
-            //     langLabel.setAttribute('style', `opacity: 0.7; position: absolute; right: ${originLabelPadding}px; bottom: ${originLabelPadding}px; font-size: ${originLabelWidth}px;color: var(--selection-button-foreground) !important`)
-            //     definitionPanel.appendChild(langLabel);
-            // }
-
-            if (configs.debugMode) console.log('Wikipedia data fetched:', resultDefinition);
-            /// Remove excessive padding
-            resultDefinition = resultDefinition.replaceAll(`\n\n\n`, `\n\n`);
-
-            const title = document.createElement('span');
-            title.textContent = 'Wikipedia';
-            title.className = 'selecton-hover-panel-header';
-            if(!tooltipOnBottom) definitionPanel.appendChild(title);
-
-            let container = document.createElement('div');
-            container.className = 'selecton-hover-panel-container';
-            container.innerText = resultDefinition;
-
-            definitionPanel.appendChild(container);
-            definitionPanel.style.padding = '0';
-            if(tooltipOnBottom) {
-                title.style.paddingBottom = '2px';
-                container.style.marginTop = '3px';
-                container.style.marginBottom = '0px';
-                definitionPanel.appendChild(title);
+            if (chrome.runtime.lastError || !res || !res.ok || !res.dictionary) {
+                definitionPanel.innerText = nothingFoundLabel;
+                if (definitionPanel._reposition) definitionPanel._reposition();
+                return;
             }
 
-            /// Create origin language label
-            if (locale) title.textContent += ` · ${locale}`;
-            
-        }
-    
-    });
+            const dict = res.dictionary;
+            if (dict.sourceUrl) dictButton.href = dict.sourceUrl;
 
+            definitionPanel.innerText = '';
+            definitionPanel.classList.add('selecton-hover-panel-content');
+            definitionPanel.style.padding = '0';
 
-    function fetchFromWikipedia(locale, callback, onError) {
-        try {
-            /// exclude local language variations, such as ru-RU
-            let langToFetch = locale;
-            if (langToFetch.includes('-')) langToFetch = langToFetch.split('-')[0];
-            if (langToFetch.includes('_')) langToFetch = langToFetch.split('_')[0];
+            const header = document.createElement('div');
+            header.className = 'selecton-hover-panel-header';
 
-            /// Fetch data from Wiktionary
+            const title = document.createElement('span');
+            title.textContent = dict.source || 'Dictionary';
+            header.appendChild(title);
 
-            const wikiUrl = `https://${langToFetch}.wikipedia.org/w/api.php?action=query&exsectionformat=plain&prop=extracts&origin=*&exchars=${configs.dictionaryButtonResponseCharsAmount ?? 300}&exlimit=1&explaintext=0&formatversion=2&format=json&titles=${textToSearch}`;
+            if (res.cached) {
+                const badge = document.createElement('span');
+                badge.className = 'selecton-panel-badge';
+                badge.textContent = '⚡ cached';
+                header.appendChild(badge);
+            }
 
-            if (configs.debugMode) console.log('Fetching from Wikipedia:', wikiUrl);
-            chrome.runtime.sendMessage({ type: 'background_fetch', url: wikiUrl }, (res) => {
-                // let jsoned = res.json();
-                let jsoned = res;
-                let extract = jsoned.query.pages[0].extract;
-    
-                if (extract) {
-                    resultDefinition = extract;
+            const container = document.createElement('div');
+            container.className = 'selecton-hover-panel-container';
+
+            if (typeof renderDictionarySection === 'function') {
+                renderDictionarySection(container, dict);
+                // Remove top border when dictionary is the sole content
+                const sec = container.querySelector('.selecton-dict-section');
+                if (sec) {
+                    sec.style.marginTop = '0';
+                    sec.style.paddingTop = '0';
+                    sec.style.borderTop = 'none';
                 }
-    
-                if (jsoned.query.pages[0].pageid)
-                    // wikiButton.onmousedown = function (e) {
-                    //     let url = `https://${locale}.wikipedia.org/?curid=${jsoned.query.pages[0].pageid}`;
-                    //     onTooltipButtonClick(e, url);
-                    // }
-                    wikiButton.href = `https://${locale}.wikipedia.org/?curid=${jsoned.query.pages[0].pageid}`;
+            } else {
+                const fallbackDef = dict.meanings?.[0]?.definitions?.[0] || nothingFoundLabel;
+                container.textContent = fallbackDef;
+            }
 
-                callback(res)
-            });
-        } catch (e) { console.log(e); onError(e); }
-    }
+            if (!definitionPanel._panelOnBottom) {
+                definitionPanel.appendChild(header);
+                definitionPanel.appendChild(container);
+            } else {
+                definitionPanel.appendChild(container);
+                definitionPanel.appendChild(header);
+            }
+
+            if (definitionPanel._reposition) {
+                requestAnimationFrame(() => definitionPanel._reposition());
+            }
+        }
+    );
 }

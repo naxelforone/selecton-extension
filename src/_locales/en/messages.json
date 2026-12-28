@@ -685,5 +685,38 @@
   },
   "rhombus": {
     "message": "Rhombus"
+  },
+  "ctrlSpaceAutoTranslate": {
+    "message": "Auto-translate selected text on Ctrl+Space"
+  },
+  "prefetchTranslation": {
+    "message": "Prefetch translations for faster lookup"
+  },
+  "translationCacheEnabled": {
+    "message": "Enable Rust/WASM translation & dictionary cache"
+  },
+  "dictionaryLookupForSingleWord": {
+    "message": "Include dictionary lookup when a single word is selected"
+  },
+  "bidirectionalUnitConversion": {
+    "message": "Bidirectional unit conversion (metric ↔ imperial)"
+  },
+  "localAiHeader": {
+    "message": "Local AI (Offline / Slow Network)"
+  },
+  "localAiEnabled": {
+    "message": "Enable Local AI fallback on slow/offline network"
+  },
+  "localAiProvider": {
+    "message": "Local AI provider"
+  },
+  "localAiEndpoint": {
+    "message": "Local AI endpoint URL (Ollama or OpenAI-compatible)"
+  },
+  "localAiModel": {
+    "message": "Local AI model name"
+  },
+  "localAiFallbackTimeoutMs": {
+    "message": "Slow-network fallback timeout (ms)"
   }
 }

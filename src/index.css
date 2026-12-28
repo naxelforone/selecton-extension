@@ -19,6 +19,8 @@
   min-width: fit-content !important;
   white-space: nowrap !important;
   font-size: var(--selecton-font-size) !important;
+  contain: layout style;
+  max-width: calc(100vw - 16px) !important;
   /* backdrop-filter: blur(5px) !important; */
 }
 
@@ -469,34 +471,125 @@
 
 .selecton-hover-panel-container {
   margin: 3px;
-  margin-top:1px;
+  margin-top: 1px;
   border: 1px solid var(--selection-button-background-hover);
-  border-radius: 3px;
   border-radius: calc(var(--selecton-border-radius) / 1.5);
-  padding: 2px !important;
+  padding: 6px 8px !important;
   position: relative !important;
+  text-align: left !important;
+  max-height: min(360px, calc(100vh - 36px));
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  box-sizing: border-box !important;
+  user-select: text !important;
 }
 
 .selecton-hover-panel-header {
   font: status-bar !important;
   text-align: center !important;
-  font-size: 9px !important;
-  font-weight:normal !important;
-  padding: 0 12px;
-  display: block;
+  font-size: 9.5px !important;
+  font-weight: normal !important;
+  padding: 3px 8px 2px 8px;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
   color: var(--selecton-info-panel-color) !important;
+  white-space: nowrap !important;
 }
 
 /* Automatically resize the translation hover panel according to the context */
-.selecton-hover-panel-content{
+.selecton-hover-panel-content {
   width: max-content !important;
-  max-width: 500px !important;
-  min-width: 100px;
+  max-width: min(460px, calc(100vw - 16px)) !important;
+  min-width: 120px;
   white-space: pre-wrap !important;
-  line-height: 1.2 !important;
+  line-height: 1.35 !important;
+  box-sizing: border-box !important;
 }
 
 /* Color accent for fetch results panel (translate, dictionary) */
 .selecton-hover-panel-content {
   color: var(--selecton-secondary-color) !important;
+}
+
+.selecton-panel-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.selecton-panel-badge {
+  font-size: 8.5px !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+  border: 1px solid var(--selecton-outline-color) !important;
+  color: var(--selection-button-foreground) !important;
+  opacity: 0.8 !important;
+}
+
+.selecton-panel-action-btn {
+  all: revert;
+  background: transparent !important;
+  border: 1px solid var(--selecton-outline-color) !important;
+  border-radius: 3px !important;
+  color: var(--selection-button-foreground) !important;
+  font-size: 9.5px !important;
+  line-height: 1 !important;
+  padding: 2px 5px !important;
+  cursor: pointer !important;
+  opacity: 0.8 !important;
+}
+
+.selecton-panel-action-btn:hover {
+  opacity: 1 !important;
+  background: var(--selection-button-background-hover) !important;
+}
+
+.selecton-live-translation {
+  font-size: calc(var(--selecton-font-size) + 0.5px) !important;
+  font-weight: 500 !important;
+  color: var(--selecton-secondary-color) !important;
+  line-height: 1.35 !important;
+  word-break: break-word !important;
+}
+
+.selecton-dict-section {
+  margin-top: 6px !important;
+  padding-top: 5px !important;
+  border-top: 1px solid var(--selection-button-background-hover) !important;
+  color: var(--selection-button-foreground) !important;
+  font-size: calc(var(--selecton-font-size) - 1px) !important;
+  line-height: 1.3 !important;
+}
+
+.selecton-dict-meta {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-bottom: 3px !important;
+  opacity: 0.85 !important;
+}
+
+.selecton-dict-phonetic {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: calc(var(--selecton-font-size) - 1.5px) !important;
+}
+
+.selecton-dict-pos {
+  font-style: italic !important;
+  font-weight: 600 !important;
+  color: var(--selecton-secondary-color) !important;
+  margin-top: 3px !important;
+}
+
+.selecton-dict-def {
+  margin: 1px 0 2px 0 !important;
+  opacity: 0.92 !important;
+}
+
+.selecton-dict-synonyms {
+  margin-top: 4px !important;
+  font-size: calc(var(--selecton-font-size) - 1.5px) !important;
+  opacity: 0.8 !important;
 }

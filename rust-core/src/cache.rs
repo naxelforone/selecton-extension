@@ -1,0 +1,262 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictMeaning {
+    pub part_of_speech: String,
+    pub definitions: Vec<String>,
+    #[serde(default)]
+    pub synonyms: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictionaryPayload {
+    pub word: String,
+    #[serde(default)]
+    pub phonetic: Option<String>,
+    #[serde(default)]
+    pub audio_url: Option<String>,
+    #[serde(default)]
+    pub meanings: Vec<DictMeaning>,
+    #[serde(default)]
+    pub synonyms: Vec<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub source_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheEntry {
+    pub translation: Option<String>,
+    #[serde(default)]
+    pub src_lang: Option<String>,
+    #[serde(default)]
+    pub dictionary: Option<DictionaryPayload>,
+    #[serde(default)]
+    pub provider: Option<String>,
+    pub timestamp_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredItem {
+    key: String,
+    entry: CacheEntry,
+    #[serde(default)]
+    last_access: u64,
+}
+
+pub struct LruCache {
+    map: HashMap<String, (CacheEntry, u64)>,
+    access_counter: u64,
+    max_entries: usize,
+    ttl_ms: u64,
+}
+
+const DEFAULT_MAX_ENTRIES: usize = 2000;
+const DEFAULT_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+impl LruCache {
+    pub fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+            access_counter: 0,
+            max_entries: DEFAULT_MAX_ENTRIES,
+            ttl_ms: DEFAULT_TTL_MS,
+        }
+    }
+
+    pub fn make_key(kind: &str, text: &str, target_lang: &str) -> String {
+        let norm_text = text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        let norm_lang = target_lang.trim().to_lowercase();
+        format!("{}|{}|{}", kind.trim().to_lowercase(), norm_lang, norm_text)
+    }
+
+    fn simple_stems(word: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let w = word.trim().to_lowercase();
+        if w.len() <= 3 || w.contains(' ') {
+            return out;
+        }
+        // English inflections
+        if let Some(s) = w.strip_suffix("ies") {
+            if s.len() >= 2 {
+                out.push(format!("{}y", s));
+            }
+        }
+        if let Some(s) = w.strip_suffix("ing") {
+            if s.len() >= 3 {
+                out.push(s.to_string());
+                out.push(format!("{}e", s));
+                let chars: Vec<char> = s.chars().collect();
+                if chars.len() >= 2 && chars[chars.len() - 1] == chars[chars.len() - 2] {
+                    out.push(chars[..chars.len() - 1].iter().collect());
+                }
+            }
+        }
+        if let Some(s) = w.strip_suffix("ed") {
+            if s.len() >= 3 {
+                out.push(s.to_string());
+                out.push(format!("{}e", s));
+                if let Some(i) = s.strip_suffix('i') {
+                    out.push(format!("{}y", i));
+                }
+                let chars: Vec<char> = s.chars().collect();
+                if chars.len() >= 2 && chars[chars.len() - 1] == chars[chars.len() - 2] {
+                    out.push(chars[..chars.len() - 1].iter().collect());
+                }
+            }
+        }
+        if let Some(s) = w.strip_suffix("es") {
+            if s.len() >= 3 {
+                out.push(s.to_string());
+            }
+        }
+        if let Some(s) = w.strip_suffix('s') {
+            if !w.ends_with("ss") && s.len() >= 3 {
+                out.push(s.to_string());
+            }
+        }
+
+        // Indonesian morphological suffixes (-nya, -lah, -kah, -kan, -an)
+        for suf in ["nya", "lah", "kah", "kan", "an"] {
+            if let Some(s) = w.strip_suffix(suf) {
+                if s.len() >= 4 {
+                    out.push(s.to_string());
+                    // Also handle combined prefix+suffix e.g. "memakannya" -> "makan"
+                    for pre in ["meng", "mem", "men", "ber", "ter", "me", "di"] {
+                        if let Some(root) = s.strip_prefix(pre) {
+                            if root.len() >= 4 {
+                                out.push(root.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Indonesian prefixes (when no suffix matched)
+        for pre in ["meng", "mem", "men", "ber", "ter", "me", "di"] {
+            if let Some(root) = w.strip_prefix(pre) {
+                if root.len() >= 4 {
+                    out.push(root.to_string());
+                }
+            }
+        }
+        out
+    }
+
+    pub fn get(
+        &mut self,
+        kind: &str,
+        text: &str,
+        target_lang: &str,
+        now_ms: u64,
+        allow_fuzzy: bool,
+    ) -> Option<(CacheEntry, bool)> {
+        let key = Self::make_key(kind, text, target_lang);
+        if let Some((entry, access)) = self.map.get_mut(&key) {
+            if now_ms > 0 && entry.timestamp_ms > 0 && now_ms.saturating_sub(entry.timestamp_ms) > self.ttl_ms {
+                self.map.remove(&key);
+            } else {
+                self.access_counter += 1;
+                *access = self.access_counter;
+                return Some((entry.clone(), false));
+            }
+        }
+
+        if allow_fuzzy {
+            for stem in Self::simple_stems(text) {
+                let stem_key = Self::make_key(kind, &stem, target_lang);
+                if let Some((entry, access)) = self.map.get_mut(&stem_key) {
+                    if now_ms == 0 || entry.timestamp_ms == 0 || now_ms.saturating_sub(entry.timestamp_ms) <= self.ttl_ms {
+                        self.access_counter += 1;
+                        *access = self.access_counter;
+                        return Some((entry.clone(), true));
+                    }
+                }
+            }
+        }
+
+        None
+    }
+
+    pub fn put(
+        &mut self,
+        kind: &str,
+        text: &str,
+        target_lang: &str,
+        entry: CacheEntry,
+        max_entries: Option<usize>,
+    ) {
+        if let Some(max) = max_entries {
+            if max >= 50 {
+                self.max_entries = max;
+            }
+        }
+        let key = Self::make_key(kind, text, target_lang);
+        self.access_counter += 1;
+        let acc = self.access_counter;
+        self.map.insert(key, (entry, acc));
+        self.evict_if_needed();
+    }
+
+    fn evict_if_needed(&mut self) {
+        while self.map.len() > self.max_entries {
+            let lru_key = self
+                .map
+                .iter()
+                .min_by_key(|(_, (_, acc))| *acc)
+                .map(|(k, _)| k.clone());
+            if let Some(k) = lru_key {
+                self.map.remove(&k);
+            } else {
+                break;
+            }
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn clear(&mut self) {
+        self.map.clear();
+        self.access_counter = 0;
+    }
+
+    pub fn export_json(&self) -> String {
+        let mut items: Vec<StoredItem> = self
+            .map
+            .iter()
+            .map(|(k, (e, acc))| StoredItem {
+                key: k.clone(),
+                entry: e.clone(),
+                last_access: *acc,
+            })
+            .collect();
+        items.sort_by_key(|item| item.last_access);
+        serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
+    }
+
+    pub fn import_json(&mut self, json: &str) -> usize {
+        let Ok(items) = serde_json::from_str::<Vec<StoredItem>>(json) else {
+            return 0;
+        };
+        let mut count = 0usize;
+        for item in items {
+            self.access_counter += 1;
+            let acc = self.access_counter;
+            self.map.insert(item.key, (item.entry, acc));
+            count += 1;
+        }
+        self.evict_if_needed();
+        count
+    }
+}

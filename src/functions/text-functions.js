@@ -73,9 +73,9 @@ function returnDomainFromUrl(url, firstLetterIsCapital = true) {
 }
 
 
-/// Math calculation of selected string (potentially unsafe)
+/// Safe placeholder — math evaluation moved to Rust/WASM core (no `new Function`)
 function calculateString(fn) {
-    return new Function('return ' + fn)();
+    return null;
 }
 
 function extractNumber(str) {

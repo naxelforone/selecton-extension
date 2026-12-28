@@ -5,8 +5,8 @@ const ConcatPlugin = require('@mcler/webpack-concat-plugin');
 const JsonMinimizerPlugin = require("json-minimizer-webpack-plugin");
 const CssMinimizerPlugin = require("css-minimizer-webpack-plugin");
 
-module.exports = env => ({
-  /// background script
+module.exports = (env = {}) => ({
+  /// background script (ES module bundled by webpack)
   entry: {
     background: "./src/functions/background.js"
   },
@@ -15,7 +15,7 @@ module.exports = env => ({
     filename: "[name].js"
   },
   plugins: [
-    /// content scripts
+    /// content scripts (concatenated global scope)
     new ConcatPlugin({
       name: 'content',
       outputPath: './',
@@ -38,26 +38,28 @@ module.exports = env => ({
         { from: "src/assets", to: "assets" },
         { from: "src/popup", to: "popup" },
         { from: "src/options", to: "options" },
+        { from: "src/wasm", to: "wasm" },
         /// additional dependencies for toolbar popup and options page
         { from: "src/data/configs.js", to: "src/data/" },
         { from: "src/data/currencies.js", to: "src/data/" },
 
-        // { from: "src/manifest.json", to: "manifest.json" },
-        ... env.build == 'chrome' ? [
-          { 
-            from: "src/manifest.json", 
+        ...(env.build === 'chrome' || env.build === 'brave' ? [
+          {
+            from: "src/manifest.json",
             to: "manifest.json",
-            transform(content, absoluteFrom) {
+            transform(content) {
               const manifest = JSON.parse(content.toString());
-
-              /// Remove background.scripts (from manifest v2)
-              delete manifest['background']['scripts'];
-              return JSON.stringify(manifest);
+              /// Strip Firefox-specific keys for clean Brave/Chrome MV3 load
+              if (manifest.background) {
+                delete manifest.background.scripts;
+              }
+              delete manifest.browser_specific_settings;
+              return JSON.stringify(manifest, null, 2);
             },
           }
         ] : [
           { from: "src/manifest.json", to: "manifest.json" }
-        ],
+        ]),
       ],
     }),
   ],
@@ -65,7 +67,7 @@ module.exports = env => ({
   optimization: {
     minimize: true,
     minimizer: [
-      new TerserPlugin(), 
+      new TerserPlugin(),
       new CssMinimizerPlugin(),
       new JsonMinimizerPlugin(),
     ],

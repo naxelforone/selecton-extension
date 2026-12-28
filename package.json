@@ -11,6 +11,8 @@
   },
   "scripts": {
     "build": "webpack --config webpack.config.js",
-    "build.chrome": "webpack --config webpack.config.js --env build=chrome"
+    "build.chrome": "webpack --config webpack.config.js --env build=chrome",
+    "build.wasm": "cargo build --manifest-path rust-core/Cargo.toml --release --target wasm32-unknown-unknown && node -e \"require('fs').mkdirSync('src/wasm',{recursive:true});require('fs').copyFileSync('rust-core/target/wasm32-unknown-unknown/release/selecton_core.wasm','src/wasm/selecton_core.wasm')\"",
+    "build.brave": "npm run build.wasm && webpack --config webpack.config.js --env build=brave"
   }
 }

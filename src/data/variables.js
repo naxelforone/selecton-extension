@@ -31,3 +31,6 @@ var tooltipOnBottom = false, configsWereLoaded = false, currencyRatesWereLoaded 
 var isTextFieldEmpty = true, domainIsBlacklistedForSnapping, selectedTextIsCode, addButtonIcons;
 var timerToRecreateOverlays, delayToRecreateOverlays = 150;
 var floatingTooltipTop = false, floatingTooltipBottom = false;
+var activeTranslatePanelController = null;
+var tooltipSessionId = 0;
+var SELECTON_EDGE_MARGIN = 8;

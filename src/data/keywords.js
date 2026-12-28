@@ -319,14 +319,14 @@ const dateKeywords = {
         'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo',
     ],
     'tomorrow': [
-        'tomorrow', 'завтра', 'mañana', 'demain',
+        'tomorrow', 'завтра', 'mañana', 'demain', 'besok', 'hari ini',
     ],
 };
 /// Pre-compiled global regular expressions for performant parsing
 const dateKeywordsRegex = {
-    month: /(?:^|[^\p{L}])(jan|feb|mar|apr|may(?![\\p{L}])|june|july|aug|sept|oct|nov|dec|янв|фев|март|апр|мая(?![\\p{L}])|июн|июл|авг|сен\.|окт\.|ноя\.|дек\.|enero|feb\.|marzo|abr\.|mayo(?![\\p{L}])|jun\.|jul\.|agosto|set\.|oct\.|nov\.|dic\.)[\p{L}]*/iu,
-    weekday: /(?:^|[^\p{L}])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|понедельник|вторник|среда|четверг|пятница|суббота|воскресенье|lunes|martes|miércoles|jueves|viernes|sábado|domingo)(?:$|[^\p{L}])/iu,
-    tomorrow: /(?:^|[^\p{L}])(tomorrow|завтра|mañana|demain)(?:$|[^\p{L}])/iu
+    month: /(?:^|[^\p{L}])(jan|feb|mar|apr|may(?![\\p{L}])|june|july|aug|sept|oct|nov|dec|янв|фев|март|апр|мая(?![\\p{L}])|июн|июл|авг|сен\.|окт\.|ноя\.|дек\.|enero|feb\.|marzo|abr\.|mayo(?![\\p{L}])|jun\.|jul\.|agosto|set\.|oct\.|nov\.|dic\.|mei|agt|agu|okt|des)[\p{L}]*/iu,
+    weekday: /(?:^|[^\p{L}])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|senin|selasa|rabu|kamis|jumat|jum'at|sabtu|minggu|понедельник|вторник|среда|четверг|пятница|суббота|воскресенье|lunes|martes|miércoles|jueves|viernes|sábado|domingo)(?:$|[^\p{L}])/iu,
+    tomorrow: /(?:^|[^\p{L}])(tomorrow|besok|hari ini|завтра|mañana|demain)(?:$|[^\p{L}])/iu
 };
 
 const addressKeywordsRegex = new RegExp([
@@ -336,6 +336,9 @@ const addressKeywordsRegex = new RegExp([
     /// WESTERN (Latin)
     '\\b(street|st|rd|road|ave|avenue|blvd|lane|drive|calle|rue|straße|strasse|platz)\\b',
     '\\b(zip|post|code)\\b\\s?\\d{5}',
+
+    /// INDONESIAN
+    '\\b(jalan|jl\\.|jl\\s|gang|gg\\.|kec\\.|kab\\.|kel\\.|rt\\s?\\d+|rw\\s?\\d+)\\b',
 
     /// CYRILLIC (Enhanced for Abbreviations)
     '(?<![\\p{L}\\p{N}])(улица|ул\\.|ул\\s|пр\\.|вул\\.|вул\\s|вулиця|місто|м\\.|дом|обл\\.|р-н|кв\\.)(?![\\p{L}\\p{N}])',

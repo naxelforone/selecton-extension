@@ -49,80 +49,86 @@ function onTooltipButtonClick(e, url, text) {
     }
 }
 
-function checkTooltipForCollidingWithSideEdges() {
-    if (tooltip == null) return;
+function getViewportSize() {
+    const vw = (window.visualViewport && window.visualViewport.width) || document.documentElement.clientWidth || window.innerWidth;
+    const vh = (window.visualViewport && window.visualViewport.height) || document.documentElement.clientHeight || window.innerHeight;
+    return { vw, vh };
+}
 
-    let dx = tooltip.getBoundingClientRect().left;
-    let tooltipWidth = 4.0;
+function clampTooltipToViewport() {
+    if (!tooltip || !tooltip.isConnected) return;
 
-    /// we can't rely on clientWidth, because tooltip gets collapsed when colliding with screen edge
-    tooltipWidth = tooltip.clientWidth;
-    // if (configs.verticalLayoutTooltip) {
-    //     tooltipWidth = 140;
-    // } else {
-    //     const tooltipButtons = tooltip.querySelectorAll('.selecton-tooltip > .selection-popup-button');
-    //     for (let i = 0, l = tooltipButtons.length; i < l; i++) {
-    //         tooltipWidth += tooltipButtons[i].offsetWidth;
-    //     }
-    // }
+    const margin = typeof SELECTON_EDGE_MARGIN === 'number' ? SELECTON_EDGE_MARGIN : 8;
+    const { vw, vh } = getViewportSize();
 
-    /// fix for collision detection not working with 'scale up' effects
-    if (configs.tooltipRevealEffect == 'scaleUpTooltipEffect' || configs.tooltipRevealEffect == 'scaleUpFromBottomTooltipEffect') {
-        dx -= tooltipWidth / 2;
-    }
+    // Use unscaled offset dimensions so scale-up reveal animations don't break clamping
+    const tooltipWidth = tooltip.offsetWidth || tooltip.clientWidth || 100;
+    const tooltipHeight = tooltip.offsetHeight || tooltip.clientHeight || 30;
 
-    /// Tooltip is off-screen on the left
-    if (dx < 0) {
-        if (configs.debugMode)
-            console.log('Tooltip is colliding with left edge. Fixing...');
-
-        tooltip.style.left = `${5 + (tooltipWidth / 2)}px`;
-
-        /// Shift the arrow to match new position
-        if (configs.showTooltipArrow && arrow) {
-            const newLeftPercentForArrow = (-dx + 5) / tooltipWidth * 100;
-            arrow.style.left = `${50 - newLeftPercentForArrow}%`;
-        }
-
-    } else {
-        /// Check tooltip to be off-screen on the right
-        const screenWidth = document.body.clientWidth || window.innerWidth
-            || document.documentElement.clientWidth;
-
-        const offscreenAmount = (dx + tooltipWidth) - screenWidth;
-
-        /// Tooltip is off-screen on the right
-        if (offscreenAmount > 0) {
-            if (configs.debugMode)
-                console.log(`Tooltip is colliding with right edge by ${offscreenAmount}px`);
-
-            tooltip.style.left = 'unset';
-            tooltip.style.right = `${5 - (tooltipWidth / 2)}px`;
-
-            /// Shift the arrow to match new position
-            if (configs.showTooltipArrow && arrow) {
-                const newLeftPercentForArrow = (offscreenAmount + 5) / tooltipWidth * 100;
-                arrow.style.left = `${50 + newLeftPercentForArrow}%`;
-            }
-        } else {
-            if (configs.debugMode)
-                console.log('Tooltip is not colliding with side edges');
-
-            /// correct tooltip's position if 'more' button is used
-            if (configs.correctTooltipPositionByMoreButtonWidth && !configs.verticalLayoutTooltip 
-                && !configs.collapseAsSecondPanel) {
-                const attachedMoreButton = tooltip.querySelector('.more-button');
-                if (!attachedMoreButton) return;
-                const moreButtonWidth = attachedMoreButton.clientWidth;
-                tooltip.style.left = parseInt(tooltip.style.left.replaceAll('px', '')) + (moreButtonWidth / 2) + 'px';
-
+    // Correct tooltip position by 'More' button width when horizontal & centered
+    if (configs.correctTooltipPositionByMoreButtonWidth && !configs.verticalLayoutTooltip
+        && !configs.collapseAsSecondPanel && !tooltip._moreButtonCorrected) {
+        const attachedMoreButton = tooltip.querySelector('.more-button');
+        if (attachedMoreButton && tooltip.style.left && tooltip.style.left.endsWith('px')) {
+            const moreButtonWidth = attachedMoreButton.offsetWidth || attachedMoreButton.clientWidth || 0;
+            const currentLeftPx = parseFloat(tooltip.style.left);
+            if (!isNaN(currentLeftPx) && moreButtonWidth > 0) {
+                tooltip.style.left = `${currentLeftPx + (moreButtonWidth / 2)}px`;
+                tooltip._moreButtonCorrected = true;
                 if (configs.showTooltipArrow && arrow) {
-                    const newLeftPercentForArrow = (moreButtonWidth / 2) / tooltipWidth * 100;
-                    arrow.style.left = `${50 - newLeftPercentForArrow}%`;
+                    const arrowPct = 50 - ((moreButtonWidth / 2) / tooltipWidth * 100);
+                    arrow.style.left = `${Math.max(8, Math.min(92, arrowPct))}%`;
                 }
             }
         }
     }
+
+    // Tooltip uses transform: translate(-50%, ...), so style.left is its horizontal center
+    let centerX = parseFloat(tooltip.style.left);
+    if (isNaN(centerX)) {
+        const rect = tooltip.getBoundingClientRect();
+        centerX = rect.left + (rect.width / 2);
+    }
+    const desiredCenterX = centerX;
+    let leftEdge = centerX - (tooltipWidth / 2);
+    let rightEdge = centerX + (tooltipWidth / 2);
+
+    if (leftEdge < margin) {
+        centerX = margin + (tooltipWidth / 2);
+    } else if (rightEdge > vw - margin) {
+        centerX = vw - margin - (tooltipWidth / 2);
+    }
+
+    // If viewport is narrower than tooltip itself, pin to left margin
+    if (tooltipWidth + margin * 2 >= vw) {
+        centerX = margin + (tooltipWidth / 2);
+    }
+
+    tooltip.style.right = 'unset';
+    tooltip.style.left = `${Math.round(centerX)}px`;
+
+    // Shift arrow to keep pointing at the original selection anchor, clamped strictly to [8%, 92%]
+    if (configs.showTooltipArrow && arrow) {
+        const shiftPx = centerX - desiredCenterX;
+        const basePct = tooltip._moreButtonCorrected ? (parseFloat(arrow.style.left) || 50) : 50;
+        const finalPct = basePct - (shiftPx / tooltipWidth * 100);
+        arrow.style.left = `${Math.max(8, Math.min(92, finalPct))}%`;
+    }
+
+    // Vertical viewport clamp
+    let topPx = parseFloat(tooltip.style.top);
+    if (!isNaN(topPx)) {
+        if (topPx < margin) {
+            topPx = margin;
+        } else if (topPx + tooltipHeight > vh - margin) {
+            topPx = Math.max(margin, vh - margin - tooltipHeight);
+        }
+        tooltip.style.top = `${Math.round(topPx)}px`;
+    }
+}
+
+function checkTooltipForCollidingWithSideEdges() {
+    clampTooltipToViewport();
 }
 
 function createImageIconForButton(url, title, shouldAlwaysAddSpacing = false, opacity) {

@@ -154,7 +154,15 @@
                 <div class='option'> <label><input type="checkbox" id="showTranslateIfLanguageUnknown"> </label>
                 </div>
                 <div class='option'> <label><input type="checkbox" id="liveTranslation"> </label></div>
-                <!-- <div class='option'> <label><input type="number" min='0' step='50' id="delayToRevealTranslateTooltip"></label></div> -->
+                <div class='option'> <label><input type="checkbox" id="ctrlSpaceAutoTranslate"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="prefetchTranslation"> </label></div>
+                <div class='option'> <label><input type="number" min='0' max='2000' step='20' id="delayToRevealTranslateTooltip"></label></div>
+                <div class='option'> <label><input type="checkbox" id="dictionaryLookupForSingleWord"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="translationCacheEnabled"> </label></div>
+                <div class='option' style='display:flex;align-items:center;gap:8px;margin-left:18px;'>
+                    <span id='translationCacheStats' style='color:grey;font-size:12px;'>Cache: —</span>
+                    <button type='button' id='clearTranslationCacheBtn' style='width:auto;padding:2px 8px;'>Clear Cache</button>
+                </div>
                 <hr />
                 <div class='option'> <label><input type="checkbox" id="showDictionaryButton"> </label></div>
                 <h4 id='dictionaryButtonRemark' style='margin: 0px 4px 6px'>Searches for definition in Wikipedia on hover</h4>
@@ -212,6 +220,7 @@
                 </div>
                 <hr />
                 <div class='option'> <label><input type="checkbox" id="convertMetrics"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="bidirectionalUnitConversion"> </label></div>
                 <div class='option'><label><select id="preferredMetricsSystem">
                             <option value="metric">metric</option>
                             <option value="imperial">imperial</option>
@@ -289,6 +298,28 @@
             <div id='website-markers-list'></div>
         </div>
 
+
+        <!-- Local AI (Offline / Slow Network) -->
+        <h3 class='collapsible-header' id='localAiHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
+        <div class='collapsible-content'>
+            <h4 style='margin: 0px 4px 6px; color: grey;'>Accelerates translation when offline or on slow networks using Browser Built-in AI, local Ollama/OpenAI-compatible LLMs, and Rust/WASM stemmed cache.</h4>
+            <div class='option'> <label><input type="checkbox" id="localAiEnabled"> </label></div>
+            <div class='option'><label><select id="localAiProvider">
+                        <option value="auto">Auto (Browser AI → Ollama → Cache)</option>
+                        <option value="browser">Browser Built-in AI</option>
+                        <option value="ollama">Local LLM (Ollama / OpenAI-compat)</option>
+                        <option value="off">Offline Cache Only</option>
+                    </select>
+                </label>
+            </div>
+            <div class='option'> <label><input type="text" id="localAiEndpoint" style='width:100%;box-sizing:border-box;'> </label></div>
+            <div class='option'> <label><input type="text" id="localAiModel" style='width:100%;box-sizing:border-box;'> </label></div>
+            <div class='option'> <label><input type="number" min='400' max='10000' step='100' id="localAiFallbackTimeoutMs"></label></div>
+            <div class='option' style='display:flex;align-items:center;gap:8px;margin-top:6px;'>
+                <button type='button' id='testLocalAiBtn' style='width:auto;padding:4px 10px;'>Test Local AI Connection</button>
+                <span id='testLocalAiStatus' style='font-size:12px;color:grey;'></span>
+            </div>
+        </div>
 
         <!-- Export/import block -->
         <h3 class='collapsible-header' id='exportImportSettings'><img class="header-icon" src="./icons/network.svg"></img></h3>

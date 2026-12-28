@@ -39,12 +39,10 @@ function collapseButtons() {
         collapsedButtonsPanel.style.zIndex = '2';
         collapsedButtonsPanel.classList.add('default-padding-tooltip');
         
-        /// Append buttons to panel
+        /// Append buttons to panel (never collapse pinned/auto-opened Translate button)
         for (let i = buttonsCount; i > maxButtons; i--) {
             const button = tooltip.children[i];
-            // if (!configs.verticalLayoutTooltip && i == (maxButtons * 1) + 1) button.classList.remove('button-with-border');
-
-            // collapsedButtonsPanel.prepend(button);
+            if (button && button.id === 'selecton-translate-button' && configs.ctrlSpaceAutoTranslate) continue;
             if (configs.verticalLayoutTooltip)
                 collapsedButtonsPanel.prepend(button);
             else {

@@ -253,6 +253,8 @@ function setTranslatedLabels() {
     document.querySelector("#selectionHeader").innerHTML += chrome.i18n.getMessage("selectionHeader");
     document.querySelector("#customSearchTooltip").innerHTML += chrome.i18n.getMessage("customSearchTooltip");
     document.querySelector("#exportImportSettings").innerHTML += chrome.i18n.getMessage("exportImportSettings");
+    const localAiHeader = document.querySelector("#localAiHeader");
+    if (localAiHeader) localAiHeader.innerHTML += (chrome.i18n.getMessage("localAiHeader") || "Local AI (Offline / Slow Network)");
 
     // document.querySelector("#customSearchTooltipHint").innerHTML = chrome.i18n.getMessage("customSearchTooltipHint").replaceAll('<br/>', '<br/> •  ');
     document.querySelector("#customSearchTooltipHint").innerHTML = chrome.i18n.getMessage("customSearchTooltipHint");
@@ -328,6 +330,14 @@ function updateDisabledOptions() {
     document.getElementById("addFontFormatButtons").parentNode.className = document.getElementById("addActionButtonsForTextFields").checked ? 'enabled-option' : 'disabled-option';
     // document.getElementById("liveTranslation").parentNode.className = document.getElementById("showTranslateButton").checked && document.getElementById("preferredTranslateService").value == 'google' ? 'enabled-option' : 'disabled-option';
     document.getElementById("liveTranslation").parentNode.className = document.getElementById("showTranslateButton").checked ? 'enabled-option' : 'disabled-option';
+    const localAiToggle = document.getElementById("localAiEnabled");
+    if (localAiToggle) {
+        const aiCls = localAiToggle.checked ? 'enabled-option' : 'disabled-option';
+        ["localAiProvider", "localAiEndpoint", "localAiModel", "localAiFallbackTimeoutMs"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el && el.parentNode) el.parentNode.className = aiCls;
+        });
+    }
     document.getElementById("hideTranslateButtonForUserLanguage").parentNode.className = document.getElementById("showTranslateButton").checked ? 'enabled-option' : 'disabled-option';
     // document.getElementById("delayToRevealTranslateTooltip").parentNode.className = document.getElementById("showTranslateButton").checked && document.getElementById("liveTranslation").checked ? 'enabled-option' : 'disabled-option';
     document.getElementById("showTranslateIfLanguageUnknown").parentNode.className = document.getElementById("showTranslateButton").checked && document.getElementById("hideTranslateButtonForUserLanguage").checked ? 'enabled-option' : 'disabled-option';
@@ -995,6 +1005,61 @@ document.querySelector("#writeAReviewButton").addEventListener("click", function
 
 document.querySelector('#testPageButton').addEventListener('click', function (e) {
     window.open(chrome.runtime.getURL('options/test-page.html'));
+});
+
+function refreshCacheStatsUI() {
+    const statsEl = document.getElementById('translationCacheStats');
+    if (!statsEl) return;
+    try {
+        chrome.runtime.sendMessage({ type: 'cache_stats' }, (res) => {
+            if (chrome.runtime.lastError || !res) {
+                statsEl.textContent = 'Cache: —';
+                return;
+            }
+            statsEl.textContent = `Cache: ${res.entries || 0} entries`;
+        });
+    } catch (_) {}
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    refreshCacheStatsUI();
+
+    const clearBtn = document.getElementById('clearTranslationCacheBtn');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            chrome.runtime.sendMessage({ type: 'cache_clear' }, () => {
+                refreshCacheStatsUI();
+            });
+        });
+    }
+
+    const testAiBtn = document.getElementById('testLocalAiBtn');
+    const testAiStatus = document.getElementById('testLocalAiStatus');
+    if (testAiBtn && testAiStatus) {
+        testAiBtn.addEventListener('click', () => {
+            testAiStatus.style.color = 'grey';
+            testAiStatus.textContent = 'Testing...';
+            chrome.runtime.sendMessage(
+                {
+                    type: 'test_local_ai',
+                    payload: {
+                        localAiProvider: document.getElementById('localAiProvider')?.value || 'auto',
+                        localAiEndpoint: document.getElementById('localAiEndpoint')?.value || 'http://127.0.0.1:11434',
+                        localAiModel: document.getElementById('localAiModel')?.value || 'qwen2.5:1.5b',
+                    },
+                },
+                (res) => {
+                    if (chrome.runtime.lastError || !res) {
+                        testAiStatus.style.color = '#d9534f';
+                        testAiStatus.textContent = 'Connection test failed.';
+                        return;
+                    }
+                    testAiStatus.style.color = res.ok ? '#2e8b57' : '#d9534f';
+                    testAiStatus.textContent = res.message || (res.ok ? 'OK' : 'Failed');
+                }
+            );
+        });
+    }
 });
 
 

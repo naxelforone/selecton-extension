@@ -1,8 +1,8 @@
-function createTooltip(e, recreated = false) {
+function createTooltip(e, recreated = false, options = {}) {
 
     if (isDraggingTooltip) return;
     if (dontShowTooltip == true) return;
-    if (e !== undefined && e !== null && e.button !== 0) return;
+    if (e !== undefined && e !== null && e.button !== undefined && e.button !== 0) return;
 
     setTimeout(function () {
         lastMouseUpEvent = e;
@@ -10,7 +10,7 @@ function createTooltip(e, recreated = false) {
         // hideTooltip();
         tooltipOnBottom = false; /// reset the 'reverted' state of previous tooltip
 
-        if (configs.snapSelectionToWord && !recreated) {
+        if (configs.snapSelectionToWord && !recreated && e && e.target) {
             // if (isTextFieldFocused == true && configs.dontSnapTextfieldSelection == true) {
             if (isTextFieldFocused == true) {
             } else if (configs.disableWordSnappingOnCtrlKey && e !== undefined && (e.ctrlKey == true || e.metaKey == true)) {
@@ -110,7 +110,7 @@ function createTooltip(e, recreated = false) {
                     if (tooltipIsShown == false) return;
                     document.addEventListener("selectionchange", selectionChangeListener);
                 }, configs.animationDuration);
-            });
+            }, options);
 
         } else hideTooltip();
 
@@ -203,7 +203,7 @@ function calculateTooltipPosition(e, recreated = false) {
     let tooltipHeight = tooltip.clientHeight;
     let dxToShowTooltip, dyToShowTooltip;
 
-    if (configs.tooltipPosition == 'overCursor' && e.clientX < window.innerWidth - 30 && recreated == false) {
+    if (configs.tooltipPosition == 'overCursor' && e && typeof e.clientX === 'number' && e.clientX < window.innerWidth - 30 && recreated == false) {
 
         /// Show it on top of selection, dx aligned to cursor
         dyToShowTooltip = selStartDimensions.dy - tooltipHeight - (arrow.clientHeight / 1.5) - 2;
@@ -345,13 +345,15 @@ function showTooltip(dx, dy) {
 
 let oldTooltips;
 function hideTooltip(animated = true) {
+    tooltipSessionId += 1;
+    activeTranslatePanelController = null;
     if (!tooltip) return;
 
     if (configs.debugMode) {
         console.log('--- Hiding Selecton tooltips ---');
     }
 
-    /// Hide all tooltips
+    /// Hide all tooltips & disconnect any ResizeObservers
     if (!oldTooltips) oldTooltips = document.getElementsByClassName('selecton-entity');
 
     if (oldTooltips && oldTooltips.length) {
@@ -362,6 +364,10 @@ function hideTooltip(animated = true) {
 
         for (let i = 0, l = oldTooltips.length; i < l; i++) {
             const oldTooltip = oldTooltips[i];
+            if (oldTooltip._selectonResizeObserver) {
+                try { oldTooltip._selectonResizeObserver.disconnect(); } catch (_) {}
+                oldTooltip._selectonResizeObserver = null;
+            }
             if (!animated)
                 oldTooltip.style.transition = '';
             oldTooltip.style.opacity = 0.0;
