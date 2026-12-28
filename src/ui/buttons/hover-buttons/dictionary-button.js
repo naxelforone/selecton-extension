@@ -9,6 +9,8 @@ function addDictionaryButton(selectionLength) {
             : addLinkTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl);
 
         if (selectionLength < 500) {
+            dictButton.removeAttribute('title');
+            if (dictButton._linkEl) dictButton._linkEl.removeAttribute('title');
             setLiveDictionaryButton(selectedText, dictButton);
         }
     } catch (e) {
@@ -98,12 +100,10 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
 
             if (typeof renderDictionarySection === 'function') {
                 renderDictionarySection(container, dict);
-                // Remove top border when dictionary is the sole content
+                // Remove top border & extra gap when dictionary is the sole content (overrides !important CSS)
                 const sec = container.querySelector('.selecton-dict-section');
                 if (sec) {
-                    sec.style.marginTop = '0';
-                    sec.style.paddingTop = '0';
-                    sec.style.borderTop = 'none';
+                    sec.classList.add('selecton-dict-standalone');
                 }
             } else {
                 const fallbackDef = dict.meanings?.[0]?.definitions?.[0] || nothingFoundLabel;

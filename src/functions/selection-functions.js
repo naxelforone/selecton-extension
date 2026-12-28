@@ -10,25 +10,48 @@ function getSelectionCoordinates(atStart) {
     // check if selection exists
     if (!sel.rangeCount) return null;
 
-    // get range
-    const range = sel.getRangeAt(0).cloneRange();
+    // get client rect — prefer visual getClientRects() so soft line-wrap boundaries never snap handles to previous line!
+    const rawRange = sel.getRangeAt(0);
+    const range = rawRange.cloneRange();
     if (!range.getClientRects) return null;
-
-    // get client rect
-    range.collapse(atStart);
-
-    const rect = range.getBoundingClientRect();
 
     // Detect if selection is backwards
     let isBackwards;
     try {
-        let range = document.createRange();
-        range.setStart(sel.anchorNode, sel.anchorOffset);
-        range.setEnd(sel.focusNode, sel.focusOffset);
-        isBackwards = range.collapsed;
-        range.detach();
+        let dirRange = document.createRange();
+        dirRange.setStart(sel.anchorNode, sel.anchorOffset);
+        dirRange.setEnd(sel.focusNode, sel.focusOffset);
+        isBackwards = dirRange.collapsed;
+        dirRange.detach();
     } catch (e) { console.log(e); }
 
+    // Collect non-empty visual rects (ignore zero-width/zero-height line-break artifacts)
+    const clientRects = rawRange.getClientRects();
+    let visualFirst = null;
+    let visualLast = null;
+    if (clientRects && clientRects.length > 0) {
+        for (let i = 0; i < clientRects.length; i++) {
+            const cr = clientRects[i];
+            if (cr.width > 0.5 && cr.height > 0.5) {
+                if (!visualFirst) visualFirst = cr;
+                visualLast = cr;
+            }
+        }
+    }
+
+    if (visualFirst && visualLast) {
+        const picked = atStart ? visualFirst : visualLast;
+        return {
+            dx: atStart ? picked.left : picked.right,
+            dy: picked.top,
+            backwards: isBackwards,
+            lineHeight: picked.height,
+        };
+    }
+
+    // Fallback: get collapsed caret rect
+    range.collapse(atStart);
+    const rect = range.getBoundingClientRect();
     let coordsToReturn = { dx: rect.x, dy: rect.y, backwards: isBackwards, lineHeight: rect.height };
 
     if (rect.x == 0 && rect.y == 0) {
@@ -45,13 +68,54 @@ function getSelectionCoordinates(atStart) {
     return coordsToReturn;
 }
 
+function trimSelectionWhitespace(sel) {
+    if (!sel || !sel.rangeCount) return;
+    try {
+        const r = sel.getRangeAt(0).cloneRange();
+        let startNode = r.startContainer;
+        let startOffset = r.startOffset;
+        let endNode = r.endContainer;
+        let endOffset = r.endOffset;
+        let changed = false;
+
+        if (startNode.nodeType === Node.TEXT_NODE) {
+            const text = startNode.nodeValue || '';
+            const maxStart = startNode === endNode ? endOffset : text.length;
+            while (startOffset < maxStart && /\s/.test(text[startOffset])) {
+                startOffset += 1;
+                changed = true;
+            }
+        }
+
+        if (endNode.nodeType === Node.TEXT_NODE) {
+            const text = endNode.nodeValue || '';
+            const minEnd = startNode === endNode ? startOffset : 0;
+            while (endOffset > minEnd && /\s/.test(text[endOffset - 1])) {
+                endOffset -= 1;
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            r.setStart(startNode, startOffset);
+            r.setEnd(endNode, endOffset);
+            if (!r.collapsed) {
+                sel.removeAllRanges();
+                sel.addRange(r);
+            }
+        }
+    } catch (_) {}
+}
+
 /// When word is selected only partially, this methods selects whole word 
-/// (also trims empty spaces at the start and in the end)
+/// (also trims empty spaces/newlines at the start and in the end)
 function snapSelectionByWords(sel) {
 
     /// TODO: Don't extend selection if next/prev word is: ' '
     if (sel && !sel.isCollapsed) {
         let selString = sel.toString();
+        const hadNewlineInitially = /[\r\n]/.test(selString);
+        const backupRange = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
         const initialStringLength = selString.length;
         let firstSymbolOfSelection = selString[0];
         let lastSymbolOfSelection = selString[initialStringLength - 1];
@@ -166,6 +230,15 @@ function snapSelectionByWords(sel) {
         }
 
         if (shouldUntrimLastCh) sel.modify("extend", direction[1], "character");
+
+        // Never let word snapping pull in a newline or bleed across line boundaries
+        if (!hadNewlineInitially && /[\r\n]/.test(sel.toString()) && backupRange) {
+            sel.removeAllRanges();
+            sel.addRange(backupRange);
+        }
+
+        // Trim any leading/trailing spaces, tabs, NBSP, or newlines tightly to the word
+        trimSelectionWhitespace(sel);
     }
 }
 

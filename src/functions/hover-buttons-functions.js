@@ -176,6 +176,17 @@ function createHoverPanelForButton(
             button.classList.add('higher-z-index');
         }
 
+        // Prevent multiple content cards (e.g. Translate + Dictionary) from stacking on top of each other
+        if (panel.classList.contains('selecton-hover-panel-content') && typeof tooltip !== 'undefined' && tooltip) {
+            const others = tooltip.querySelectorAll('.hover-vertical-tooltip.selecton-hover-panel-content');
+            for (let i = 0; i < others.length; i++) {
+                const other = others[i];
+                if (other !== panel && other._isVisible && other._hide) {
+                    other._hide(true);
+                }
+            }
+        }
+
         revealHoverPanel(panel, reposition);
         if (revealAfterDelay) hideHoverIndicator(hoverIndicator);
         if (onHoverCallback) onHoverCallback();
