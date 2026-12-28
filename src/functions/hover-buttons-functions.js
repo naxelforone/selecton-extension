@@ -41,7 +41,7 @@ function createHoverPanelForButton(
 
     const panel = document.createElement('div');
     panel.className = 'hover-vertical-tooltip selecton-entity';
-    panel.style.borderRadius = `${configs.useCustomStyle ? configs.borderRadius : 3}px`;
+    panel.style.borderRadius = `${configs.useCustomStyle ? configs.borderRadius : 10}px`;
     panel.style.opacity = '0';
     panel.style.visibility = 'collapse';
     panel.style.width = 'max-content';
@@ -146,6 +146,13 @@ function createHoverPanelForButton(
     panel._revealAndPin = () => revealNow(true);
     panel._hide = hideNow;
     panel._togglePin = togglePin;
+
+    // Prevent clicks/selections inside the popup from bubbling to any parent button or closing tooltip
+    ['mousedown', 'mouseup', 'click'].forEach((evtName) => {
+        panel.addEventListener(evtName, (e) => {
+            e.stopPropagation();
+        });
+    });
 
     // Attach ResizeObserver so async translation/dictionary content stays cleanly clamped inside viewport
     if (typeof ResizeObserver !== 'undefined') {

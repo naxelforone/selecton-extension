@@ -4,7 +4,9 @@ function addDictionaryButton(selectionLength) {
         const wikiUrl = 'https://' +
             (locale ? locale + '.' : '') +
             `wikipedia.org/w/index.php?search=${encodeURIComponent(selectedText)}`;
-        const dictButton = addLinkTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl);
+        const dictButton = typeof addHoverLinkTooltipButton === 'function'
+            ? addHoverLinkTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl)
+            : addLinkTooltipButton(dictionaryLabel, dictionaryButtonIcon, wikiUrl);
 
         if (selectionLength < 500) {
             setLiveDictionaryButton(selectedText, dictButton);
@@ -67,7 +69,10 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
             }
 
             const dict = res.dictionary;
-            if (dict.sourceUrl) dictButton.href = dict.sourceUrl;
+            if (dict.sourceUrl) {
+                if (dictButton.setHref) dictButton.setHref(dict.sourceUrl);
+                else dictButton.href = dict.sourceUrl;
+            }
 
             definitionPanel.innerText = '';
             definitionPanel.classList.add('selecton-hover-panel-content');
@@ -108,6 +113,7 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
                 definitionPanel.appendChild(header);
                 definitionPanel.appendChild(container);
             } else {
+                header.classList.add('panel-header-bottom');
                 definitionPanel.appendChild(container);
                 definitionPanel.appendChild(header);
             }

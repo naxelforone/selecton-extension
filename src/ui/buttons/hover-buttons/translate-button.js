@@ -105,7 +105,9 @@ function addTranslateButton(onFinish, selectionLength, wordsCount, options = {})
                     const target = (detectedLang === configs.languageToTranslate && !configs.hideTranslateButtonForUserLanguage)
                         ? 'en'
                         : configs.languageToTranslate;
-                    translateButton.href = returnTranslateUrl(textSnapshot, target, detectedLang);
+                    const nextUrl = returnTranslateUrl(textSnapshot, target, detectedLang);
+                    if (translateButton.setHref) translateButton.setHref(nextUrl);
+                    else translateButton.href = nextUrl;
 
                     // Respect hideTranslateButtonForUserLanguage only when NOT auto-opened by Ctrl+Space
                     const userBaseLang = String(configs.languageToTranslate || 'en').split(/[-_]/)[0].toLowerCase();
@@ -133,7 +135,9 @@ function setRegularTranslateButton(languageOfSelectedText, selectionLength, word
         ? returnTranslateUrl(textToUse, 'en', languageOfSelectedText)
         : returnTranslateUrl(textToUse, configs.languageToTranslate, languageOfSelectedText);
 
-    const translateButton = addLinkTooltipButton(translateLabel, translateButtonIcon, translateUrl);
+    const translateButton = typeof addHoverLinkTooltipButton === 'function'
+        ? addHoverLinkTooltipButton(translateLabel, translateButtonIcon, translateUrl)
+        : addLinkTooltipButton(translateLabel, translateButtonIcon, translateUrl);
     translateButton.setAttribute('id', 'selecton-translate-button');
 
     const wantLive = configs.liveTranslation && selectionLength < 500;
@@ -145,6 +149,7 @@ function setRegularTranslateButton(languageOfSelectedText, selectionLength, word
         } else {
             // Remove native browser tooltip so black "Translate" box never covers the translation panel
             translateButton.removeAttribute('title');
+            if (translateButton._linkEl) translateButton._linkEl.removeAttribute('title');
             const panel = setLiveTranslateOnHoverButton(
                 textToUse,
                 'auto',
@@ -239,10 +244,11 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
 
     if (showResultInButton) {
         if (translated && !isSameText) {
-            const span = translateButton.querySelector('span') || translateButton;
+            const targetRoot = translateButton._linkEl || translateButton;
+            const span = targetRoot.querySelector('span') || targetRoot;
             span.innerText = translated;
             span.classList.add('selecton-live-translation');
-            translateButton.title = `Source: ${provider}${res.cached ? ' (cached)' : ''}`;
+            targetRoot.title = `Source: ${provider}${res.cached ? ' (cached)' : ''}`;
             if (typeof clampTooltipToViewport === 'function') clampTooltipToViewport();
         }
         return;
@@ -316,6 +322,7 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         liveTranslationPanel.appendChild(header);
         liveTranslationPanel.appendChild(container);
     } else {
+        header.classList.add('panel-header-bottom');
         liveTranslationPanel.appendChild(container);
         liveTranslationPanel.appendChild(header);
     }

@@ -113,35 +113,43 @@ function setTextSelectionColor() {
 }
 
 function setDocumentStyles(){
+  /// Modern zero-latency native font stack (optimal Brave performance)
+  document.documentElement.style.setProperty(
+    '--selecton-font-family',
+    "'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
+  );
+  document.documentElement.style.setProperty(
+    '--selecton-mono-font',
+    "'Cascadia Mono', 'Segoe UI Mono', ui-monospace, SFMono-Regular, Consolas, monospace"
+  );
+
   /// Set font-size
   document.documentElement.style.setProperty('--selecton-font-size', `${configs.useCustomStyle ? configs.fontSize : 12.5}px`);
 
   /// styles of tooltip button icon
-  /// Set icon height to match font size (natural scale)
   document.documentElement.style.setProperty('--selecton-button-icon-height', '1.2em');
 
   /// Set border radius
-  document.documentElement.style.setProperty('--selecton-border-radius', `${configs.useCustomStyle ? configs.borderRadius : 4}px`);
+  document.documentElement.style.setProperty('--selecton-border-radius', `${configs.useCustomStyle ? configs.borderRadius : 8}px`);
 
   /// pop-up buttons border
-  document.documentElement.style.setProperty('--selecton-button-border-left', '1px solid var(--selection-button-background-hover)');
+  document.documentElement.style.setProperty('--selecton-button-border-left', '1px solid var(--selecton-divider-color, var(--selection-button-background-hover))');
 
   /// pop-up inner and button inner paddings
-  document.documentElement.style.setProperty('--selecton-tooltip-inner-padding', '2px');
+  document.documentElement.style.setProperty('--selecton-tooltip-inner-padding', '3px');
 
   switch (configs.buttonsStyle) {
     case 'onlylabel': {
-      // document.documentElement.style.setProperty('--selecton-button-padding', '4px 10px');
-      document.documentElement.style.setProperty('--selecton-button-padding', '3px 9px');
+      document.documentElement.style.setProperty('--selecton-button-padding', '5px 10px');
     } break;
     case 'onlyicon': {
-      document.documentElement.style.setProperty('--selecton-button-padding', '3px 10px');
+      document.documentElement.style.setProperty('--selecton-button-padding', '5px 11px');
     } break;
     case 'iconlabel': {
-      document.documentElement.style.setProperty('--selecton-button-padding', '3px 8px');
+      document.documentElement.style.setProperty('--selecton-button-padding', '5px 9px');
     } break;
     default: {
-      document.documentElement.style.setProperty('--selecton-button-padding', '4px 10px');
+      document.documentElement.style.setProperty('--selecton-button-padding', '5px 10px');
     } break;
   }
 
@@ -284,17 +292,33 @@ function initMouseListeners() {
         document.documentElement.style.setProperty('--selection-button-foreground', isDarkTooltip ? 'rgb(255,255,255)' : 'rgb(0,0,0)');
         document.documentElement.style.setProperty('--selection-button-background-hover', isDarkTooltip ? 'rgba(255,255,255, 0.3)' : 'rgba(0,0,0, 0.5)');
         document.documentElement.style.setProperty('--selecton-outline-color', isDarkTooltip ? 'rgba(255,255,255, 0.2)' : 'rgba(0,0,0, 0.2)');
+        document.documentElement.style.setProperty('--selecton-divider-color', isDarkTooltip ? 'rgba(255,255,255, 0.12)' : 'rgba(0,0,0, 0.10)');
         document.documentElement.style.setProperty('--selecton-info-panel-color', isDarkTooltip ? 'rgba(255,255,255, 0.7)' : 'rgba(0,0,0, 0.7)');
-        secondaryColor = isDarkTooltip ? 'lightBlue' : 'royalBlue';
+        document.documentElement.style.setProperty('--selecton-shadow', '0 6px 20px rgba(0, 0, 0, 0.22)');
+        secondaryColor = isDarkTooltip ? '#7bb3ff' : '#2563eb';
       } else {
-        /// Default style
-        document.documentElement.style.setProperty('--selecton-background-color', isDarkPage ? '#bfbfbf' : '#333232');
-        document.documentElement.style.setProperty('--selection-button-foreground', isDarkPage ? '#000000' : '#ffffff');
-        document.documentElement.style.setProperty('--selection-button-background-hover', isDarkPage ? 'rgba(0, 0, 0, 0.5)' : 'rgba(255, 255, 255, 0.3)');
-        document.documentElement.style.setProperty('--selecton-outline-color', isDarkPage ? 'rgba(0, 0, 0, 0.2)' : 'rgba(255, 255, 255, 0.2)');
-        document.documentElement.style.setProperty('--selecton-info-panel-color', isDarkPage ? 'rgba(0,0,0, 0.7)' : 'rgba(255,255,255, 0.7)');
-        secondaryColor = isDarkPage ? 'royalBlue' : 'lightBlue';
-        isDarkTooltip = !isDarkPage;
+        /// Minimalist default palette (obsidian on dark sites, crisp white on light sites)
+        if (isDarkPage) {
+          document.documentElement.style.setProperty('--selecton-background-color', '#1c1e26');
+          document.documentElement.style.setProperty('--selection-button-foreground', '#eceff4');
+          document.documentElement.style.setProperty('--selection-button-background-hover', 'rgba(255, 255, 255, 0.10)');
+          document.documentElement.style.setProperty('--selecton-outline-color', 'rgba(255, 255, 255, 0.11)');
+          document.documentElement.style.setProperty('--selecton-divider-color', 'rgba(255, 255, 255, 0.08)');
+          document.documentElement.style.setProperty('--selecton-info-panel-color', 'rgba(236, 239, 244, 0.56)');
+          document.documentElement.style.setProperty('--selecton-shadow', '0 8px 24px rgba(0, 0, 0, 0.42)');
+          secondaryColor = '#7bb3ff';
+          isDarkTooltip = true;
+        } else {
+          document.documentElement.style.setProperty('--selecton-background-color', '#ffffff');
+          document.documentElement.style.setProperty('--selection-button-foreground', '#1a1d24');
+          document.documentElement.style.setProperty('--selection-button-background-hover', 'rgba(15, 23, 42, 0.07)');
+          document.documentElement.style.setProperty('--selecton-outline-color', 'rgba(15, 23, 42, 0.11)');
+          document.documentElement.style.setProperty('--selecton-divider-color', 'rgba(15, 23, 42, 0.08)');
+          document.documentElement.style.setProperty('--selecton-info-panel-color', 'rgba(26, 29, 36, 0.54)');
+          document.documentElement.style.setProperty('--selecton-shadow', '0 6px 20px rgba(15, 23, 42, 0.12)');
+          secondaryColor = '#2563eb';
+          isDarkTooltip = false;
+        }
       }
 
       /// Invert buttons icons when dark tooltip

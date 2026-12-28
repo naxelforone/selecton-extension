@@ -36,6 +36,9 @@ assert.ok(!contentJs.includes('new Function('), 'content.js must NOT contain uns
 assert.ok(!contentJs.includes('ctrlSpaceAutoTranslate'), 'content.js must replace ctrlSpaceAutoTranslate with tabKeyAutoTranslate');
 assert.ok(contentJs.includes('tabKeyAutoTranslate'), 'content.js must include tabKeyAutoTranslate');
 assert.ok(contentJs.includes('displayTranslateImmediately'), 'content.js must include displayTranslateImmediately');
+assert.ok(contentJs.includes('selecton-link-trigger'), 'content.js must decouple popup panel from <a> link');
+const indexCss = fs.readFileSync(path.join(distDir, 'index.css'), 'utf8');
+assert.ok(indexCss.includes('Segoe UI Variable'), 'index.css must use native Segoe UI Variable font stack');
 assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
 console.log('✓ Security checks passed (no new Function in content.js, no window.open in background.js)');
 
