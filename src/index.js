@@ -441,15 +441,18 @@ function initMouseListeners() {
     });
   }, { passive: true });
 
-  /// Tab key shortcut: instant auto-translate & pin for selected word/phrase
+  /// Tab or Ctrl+Space shortcut: instant auto-translate & pin for selected word/phrase
   document.addEventListener('keydown', function (e) {
     if (!configs.enabled || !configs.tabKeyAutoTranslate) return;
     const isPlainTab = e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
-    if (!isPlainTab) return;
+    const isCtrlSpace = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ');
+    if (!isPlainTab && !isCtrlSpace) return;
 
-    // Never hijack Tab inside editable inputs/textareas/contenteditable
-    const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
+    // Never hijack plain Tab inside editable inputs/textareas/contenteditable
+    if (isPlainTab) {
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
+    }
 
     const sel = window.getSelection();
     const selText = sel ? sel.toString().trim() : '';
@@ -492,7 +495,10 @@ function initMouseListeners() {
       if (tooltipIsShown == false) return;
       if (e.key == 'Control') return;
       if (e.shiftKey) return;
-      if (configs.tabKeyAutoTranslate && e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) return;
+      if (configs.tabKeyAutoTranslate && (
+        (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) ||
+        (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' '))
+      )) return;
 
       hideTooltip();
       hideDragHandles();

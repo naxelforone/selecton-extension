@@ -687,7 +687,7 @@
     "message": "Rhombus"
   },
   "tabKeyAutoTranslate": {
-    "message": "Auto-translate selected text on Tab key"
+    "message": "Auto-translate selected text on Tab or Ctrl+Space"
   },
   "displayTranslateImmediately": {
     "message": "Display translate immediately"
