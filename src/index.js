@@ -441,15 +441,35 @@ function initMouseListeners() {
     });
   }, { passive: true });
 
-  /// Tab or Ctrl+Space shortcut: instant auto-translate & pin for selected word/phrase
-  document.addEventListener('keydown', function (e) {
+  /// Shared auto-translate shortcut matcher (Tab or Ctrl+Space) + release grace window
+  let lastAutoTranslateShortcutAt = 0;
+
+  function isSpaceKeyEvent(e) {
+    return e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar' || e.keyCode === 32;
+  }
+
+  function getAutoTranslateShortcutKind(e) {
+    if (!e) return null;
+    const hasCtrl = !!(e.ctrlKey || (e.getModifierState && e.getModifierState('Control')));
+    const noOtherMods = !e.altKey && !e.metaKey && !e.shiftKey;
+
+    if (!hasCtrl && noOtherMods && (e.key === 'Tab' || e.code === 'Tab' || e.keyCode === 9)) {
+      return 'tab';
+    }
+    if (hasCtrl && noOtherMods && isSpaceKeyEvent(e)) {
+      return 'ctrl-space';
+    }
+    return null;
+  }
+
+  /// Tab or Ctrl+Space shortcut on window capture phase: instant auto-translate & pin for selected word/phrase
+  window.addEventListener('keydown', function (e) {
     if (!configs.enabled || !configs.tabKeyAutoTranslate) return;
-    const isPlainTab = e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
-    const isCtrlSpace = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' ');
-    if (!isPlainTab && !isCtrlSpace) return;
+    const kind = getAutoTranslateShortcutKind(e);
+    if (!kind) return;
 
     // Never hijack plain Tab inside editable inputs/textareas/contenteditable
-    if (isPlainTab) {
+    if (kind === 'tab') {
       const ae = document.activeElement;
       if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
     }
@@ -460,6 +480,11 @@ function initMouseListeners() {
 
     e.preventDefault();
     e.stopPropagation();
+    e.stopImmediatePropagation();
+    lastAutoTranslateShortcutAt = Date.now();
+
+    // Ignore key repeat so holding Ctrl+Space slightly never toggle-closes the panel
+    if (e.repeat) return;
 
     if (tooltipIsShown && activeTranslatePanelController && activeTranslatePanelController.isConnected) {
       if (activeTranslatePanelController._togglePin) {
@@ -480,6 +505,16 @@ function initMouseListeners() {
     }, 0);
   }, true);
 
+  /// Swallow stray Space keypress events right after Ctrl+Space so the page never scrolls & closes the popup
+  window.addEventListener('keypress', function (e) {
+    if (!configs.enabled || !configs.tabKeyAutoTranslate) return;
+    if (isSpaceKeyEvent(e) && (Date.now() - lastAutoTranslateShortcutAt) < 350) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
   /// Hide tooltip on drag start
   document.addEventListener('dragstart', function (e) {
     if (tooltipIsShown == false) return;
@@ -489,16 +524,18 @@ function initMouseListeners() {
     hideDragHandles();
   });
 
-  /// Hide tooltip when any key is pressed
+  /// Hide tooltip when any non-shortcut key is pressed
   if (configs.hideOnKeypress)
     document.addEventListener("keydown", function (e) {
       if (tooltipIsShown == false) return;
-      if (e.key == 'Control') return;
+      if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta'
+        || e.code === 'ControlLeft' || e.code === 'ControlRight') return;
       if (e.shiftKey) return;
-      if (configs.tabKeyAutoTranslate && (
-        (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) ||
-        (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Space' || e.key === ' '))
-      )) return;
+      if (configs.tabKeyAutoTranslate) {
+        if (getAutoTranslateShortcutKind(e) !== null) return;
+        // Guard against releasing Ctrl a few ms before Space
+        if ((Date.now() - lastAutoTranslateShortcutAt) < 350) return;
+      }
 
       hideTooltip();
       hideDragHandles();

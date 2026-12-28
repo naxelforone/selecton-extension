@@ -69,8 +69,8 @@ function createTooltip(e, recreated = false, options = {}) {
             return;
         }
 
-        /// Hide previous tooltip if exists
-        if (tooltip) hideTooltip();
+        /// Hide previous tooltip if exists (synchronous so recreating never overlaps a 200ms removal timer)
+        if (tooltip) hideTooltip(false);
 
         /// Check text selection again
         /// Fix for recreating tooltip when clicked inside selected area (noticed only in Firefox)
