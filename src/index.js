@@ -490,18 +490,30 @@ function initMouseListeners() {
   /// Get translated button labels
   loadTranslatedLabels()
 
-  /// Recreate shown tooltip on settings change
-  chrome.storage.onChanged.addListener((c) => { 
-    if (!c.expandedSettingsSections) {
-      initConfigs(() => {
-        setDocumentStyles();
-        setCssStyles();
-        if (tooltipIsShown) {
-          hideDragHandles(false);
-          initTooltip(lastMouseUpEvent);
-        }
-      });
-    }
+  /// Recreate shown tooltip only when an actual user config key changes
+  /// (ignore internal persistence keys like translation cache, currency rates, markers, UI state)
+  const ignoredStorageKeys = new Set([
+    'expandedSettingsSections',
+    'selectonTranslationCacheV1',
+    'rates',
+    'ratesLastFetchedDate',
+    'websiteMarkers',
+  ]);
+  chrome.storage.onChanged.addListener((changes) => {
+    const changedKeys = Object.keys(changes || {});
+    const hasConfigChange = changedKeys.some(
+      (k) => !ignoredStorageKeys.has(k) && Object.prototype.hasOwnProperty.call(configs, k)
+    );
+    if (!hasConfigChange) return;
+
+    initConfigs(() => {
+      setDocumentStyles();
+      setCssStyles();
+      if (tooltipIsShown) {
+        hideDragHandles(false);
+        initTooltip(lastMouseUpEvent);
+      }
+    });
   });
 }
 

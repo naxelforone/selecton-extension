@@ -12,7 +12,8 @@ module.exports = (env = {}) => ({
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
-    filename: "[name].js"
+    filename: "[name].js",
+    clean: true
   },
   plugins: [
     /// content scripts (concatenated global scope)
