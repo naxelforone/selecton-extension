@@ -1,5 +1,6 @@
 
 function setHoverForSearchButton(searchButton) {
+    if (searchButton) searchButton.removeAttribute('title');
     /// Create search options panel
     let searchPanel = createHoverPanelForButton(searchButton, undefined, undefined, true);
     searchPanel.classList.add('no-padding-tooltip');
