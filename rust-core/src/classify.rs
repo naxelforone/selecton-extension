@@ -235,13 +235,13 @@ pub fn format_number_grouped(val: f64, decimals: usize) -> String {
     let len = int_part.len();
     for (i, ch) in int_part.chars().enumerate() {
         if i > 0 && (len - i) % 3 == 0 {
-            grouped.push(' ');
+            grouped.push('.');
         }
         grouped.push(ch);
     }
 
     if !frac_trimmed.is_empty() {
-        grouped.push('.');
+        grouped.push(',');
         grouped.push_str(frac_trimmed);
     }
     grouped

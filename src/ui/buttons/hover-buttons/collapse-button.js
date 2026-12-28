@@ -42,7 +42,7 @@ function collapseButtons() {
         /// Append buttons to panel (never collapse pinned/auto-opened Translate button)
         for (let i = buttonsCount; i > maxButtons; i--) {
             const button = tooltip.children[i];
-            if (button && button.id === 'selecton-translate-button' && configs.ctrlSpaceAutoTranslate) continue;
+            if (button && button.id === 'selecton-translate-button' && (configs.tabKeyAutoTranslate || configs.displayTranslateImmediately)) continue;
             if (configs.verticalLayoutTooltip)
                 collapsedButtonsPanel.prepend(button);
             else {

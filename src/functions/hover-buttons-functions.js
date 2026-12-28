@@ -21,7 +21,7 @@ function hideHoverIndicator(indicator) {
 }
 
 function getStaticPanelVerticalShift() {
-    return configs.showInfoPanel ? '107%' : '112%';
+    return configs.showInfoPanel ? 'calc(100% + 4px)' : 'calc(100% + 4px)';
 }
 
 function createHoverPanelForButton(
@@ -46,20 +46,26 @@ function createHoverPanelForButton(
     panel.style.visibility = 'collapse';
     panel.style.width = 'max-content';
     panel.style.pointerEvents = 'none';
-    panel.style.setProperty('--selecton-panel-shift-x', '0px');
-    panel._shiftX = 0;
+    panel.style.transform = 'none';
+    panel._reverseOrder = !!reverseOrder;
     panel._panelOnBottom = !!tooltipOnBottom;
     panel._isVisible = false;
     panel._isPinned = false;
+    panel._repositioning = false;
+    panel._lastMaxHeight = 0;
 
     if (initialHtml) panel.innerHTML = initialHtml;
 
     if (tooltipOnBottom) {
-        panel.style.top = staticPanelMode ? staticPanelVerticalShift : '125%';
+        panel.style.top = staticPanelMode ? staticPanelVerticalShift : 'calc(100% + 4px)';
         panel.style.bottom = 'unset';
+        panel.classList.add('panel-on-bottom');
+        panel.classList.remove('panel-on-top');
     } else {
-        panel.style.bottom = staticPanelMode ? staticPanelVerticalShift : '125%';
+        panel.style.bottom = staticPanelMode ? staticPanelVerticalShift : 'calc(100% + 4px)';
         panel.style.top = 'unset';
+        panel.classList.add('panel-on-top');
+        panel.classList.remove('panel-on-bottom');
     }
 
     if (reverseOrder) {
@@ -74,35 +80,29 @@ function createHoverPanelForButton(
         panel.style.boxShadow = `0 2px 7px rgba(0,0,0,${configs.shadowOpacity})`;
     }
 
-    const dxTransformValue = configs.verticalLayoutTooltip ? '2px' : (reverseOrder ? '-2px' : '2px');
-    panel.style.setProperty('--selecton-panel-dx', dxTransformValue);
-
-    function applyVisibleTransform() {
-        const shift = panel._shiftX || 0;
-        panel.style.setProperty('--selecton-panel-shift-x', `${Math.round(shift)}px`);
-        panel.style.transform = `translate(calc(${dxTransformValue} + ${Math.round(shift)}px), 0px)`;
-    }
-
-    function applyHiddenTransform() {
-        panel.style.transform = configs.verticalLayoutTooltip
-            ? 'translate(-100%, 0)'
-            : `translate(${dxTransformValue}, ${panel._panelOnBottom ? -12 : 12}px)`;
-    }
-
     function reposition() {
-        repositionHoverPanel(panel, button, staticPanelMode, applyVisibleTransform);
+        repositionHoverPanel(panel, button, staticPanelMode);
     }
 
     function revealNow(pin = false) {
-        if (pin) {
-            panel._isPinned = true;
-            if (button) button.classList.add('highlighted-popup-button');
-        }
         try {
             clearTimeout(timerToRemovePanel);
             clearTimeout(timeoutToRevealPanel);
         } catch (e) {}
         timerToRemovePanel = null;
+        timeoutToRevealPanel = null;
+
+        if (pin) {
+            panel._isPinned = true;
+            if (button) button.classList.add('highlighted-popup-button');
+        }
+
+        // If already visible, do NOT reset opacity/visibility or re-trigger onHoverCallback (prevents reload/flicker!)
+        if (panel._isVisible) {
+            if (revealAfterDelay) hideHoverIndicator(hoverIndicator);
+            if (onHoverCallback) onHoverCallback();
+            return;
+        }
 
         // Ensure parent button doesn't clip horizontally shifted panels
         if (button) {
@@ -110,19 +110,26 @@ function createHoverPanelForButton(
             button.classList.add('higher-z-index');
         }
 
-        revealHoverPanel(panel, dxTransformValue, applyVisibleTransform, reposition);
+        revealHoverPanel(panel, reposition);
         if (revealAfterDelay) hideHoverIndicator(hoverIndicator);
         if (onHoverCallback) onHoverCallback();
     }
 
     function hideNow(force = false) {
+        try {
+            clearTimeout(timerToRemovePanel);
+            clearTimeout(timeoutToRevealPanel);
+        } catch (e) {}
+        timerToRemovePanel = null;
+        timeoutToRevealPanel = null;
+
         if (!force && panel._isPinned) return;
         panel._isPinned = false;
         if (button) {
             button.classList.remove('highlighted-popup-button');
             button.classList.remove('higher-z-index');
         }
-        hideHoverPanel(panel, applyHiddenTransform);
+        hideHoverPanel(panel);
         if (revealAfterDelay) showHoverIndicator(hoverIndicator);
     }
 
@@ -140,11 +147,11 @@ function createHoverPanelForButton(
     panel._hide = hideNow;
     panel._togglePin = togglePin;
 
-    // Attach ResizeObserver so async translation/dictionary content auto-reclamps inside viewport
+    // Attach ResizeObserver so async translation/dictionary content stays cleanly clamped inside viewport
     if (typeof ResizeObserver !== 'undefined') {
         try {
             const ro = new ResizeObserver(() => {
-                if (panel.isConnected && panel._isVisible) {
+                if (panel.isConnected && panel._isVisible && !panel._repositioning) {
                     reposition();
                 }
             });
@@ -153,29 +160,26 @@ function createHoverPanelForButton(
         } catch (e) {}
     }
 
-    // Initial placement check after attach
+    // Initial vertical placement check after attach
     setTimeout(() => {
         if (!panel.isConnected) return;
         if (!configs.verticalLayoutTooltip) {
             if (tooltipOnBottom) {
-                panel._panelOnBottom = true;
                 movePanelToBottom(panel, button, staticPanelMode);
             } else if (button) {
                 const btnRect = button.getBoundingClientRect();
                 if (btnRect.top < 110) {
-                    panel._panelOnBottom = true;
                     movePanelToBottom(panel, button, staticPanelMode);
                 }
             }
         }
-        if (!panel._isVisible) applyHiddenTransform();
-    }, Math.min(configs.animationDuration, 60));
+    }, 20);
 
     if (staticPanelMode) {
         setTimeout(() => {
             if (!panel.isConnected) return;
             revealNow(true);
-        }, Math.min(configs.animationDuration, 80));
+        }, 40);
     }
 
     if (button) {
@@ -193,24 +197,29 @@ function createHoverPanelForButton(
             });
         }
 
-        button.addEventListener('mouseover', () => {
+        // Use mouseenter / mouseleave (do NOT bubble from children inside panel!)
+        button.addEventListener('mouseenter', () => {
             try {
                 clearTimeout(timerToRemovePanel);
                 clearTimeout(timeoutToRevealPanel);
             } catch (e) {}
             timerToRemovePanel = null;
 
+            if (panel._isVisible) return;
+
             timeoutToRevealPanel = setTimeout(() => {
                 revealNow(false);
             }, delayToRevealOnHover);
         });
 
-        button.addEventListener('mouseout', (e) => {
+        button.addEventListener('mouseleave', () => {
+            try {
+                clearTimeout(timeoutToRevealPanel);
+            } catch (e) {}
+            timeoutToRevealPanel = null;
+
             if (panel._isPinned) return;
-            if (e.relatedTarget && (button.contains(e.relatedTarget) || panel.contains(e.relatedTarget))) {
-                return;
-            }
-            clearTimeout(timeoutToRevealPanel);
+
             timerToRemovePanel = setTimeout(() => {
                 if (!panel || !panel.isConnected) return;
                 hideNow(false);
@@ -221,6 +230,7 @@ function createHoverPanelForButton(
             try {
                 clearTimeout(timeoutToRevealPanel);
             } catch (e) {}
+            timeoutToRevealPanel = null;
         });
     }
 
@@ -229,14 +239,18 @@ function createHoverPanelForButton(
 
 function movePanelToTop(panel, staticPanelMode = false) {
     panel.style.top = 'unset';
-    panel.style.bottom = staticPanelMode ? getStaticPanelVerticalShift() : '125%';
+    panel.style.bottom = staticPanelMode ? getStaticPanelVerticalShift() : 'calc(100% + 4px)';
     panel._panelOnBottom = false;
+    panel.classList.add('panel-on-top');
+    panel.classList.remove('panel-on-bottom');
 }
 
 function movePanelToBottom(panel, button, staticPanelMode = false) {
     panel.style.bottom = 'unset';
-    panel.style.top = staticPanelMode ? getStaticPanelVerticalShift() : '125%';
+    panel.style.top = staticPanelMode ? getStaticPanelVerticalShift() : 'calc(100% + 4px)';
     panel._panelOnBottom = true;
+    panel.classList.add('panel-on-bottom');
+    panel.classList.remove('panel-on-top');
 
     if (button) button.classList.add('higher-z-index');
     else if (panel.parentNode) panel.parentNode.classList.add('higher-z-index');
@@ -254,108 +268,90 @@ function checkHoverPanelToOverflowOnTop(panel, button, staticPanelMode = false) 
     }
 }
 
-function repositionHoverPanel(panel, button, staticPanelMode = false, applyVisibleTransform = null) {
-    if (!panel || !panel.isConnected) return;
+function repositionHoverPanel(panel, button, staticPanelMode = false) {
+    if (!panel || !panel.isConnected || panel._repositioning) return;
+    panel._repositioning = true;
+
     try {
         const margin = typeof SELECTON_EDGE_MARGIN === 'number' ? SELECTON_EDGE_MARGIN : 8;
         const { vw, vh } = typeof getViewportSize === 'function'
             ? getViewportSize()
             : { vw: window.innerWidth, vh: window.innerHeight };
 
-        // Ensure panel stays within viewport width
-        panel.style.maxWidth = `${Math.max(140, Math.min(460, vw - margin * 2))}px`;
+        const maxAllowedW = Math.max(140, Math.min(460, vw - margin * 2));
+        panel.style.maxWidth = `${maxAllowedW}px`;
 
-        // Reset horizontal shift before measuring natural left/right edges
-        const prevShift = panel._shiftX || 0;
-        if (prevShift !== 0) {
-            panel._shiftX = 0;
-            if (applyVisibleTransform) applyVisibleTransform();
-        }
+        const btnRect = button && button.isConnected
+            ? button.getBoundingClientRect()
+            : panel.getBoundingClientRect();
 
-        const rect = panel.getBoundingClientRect();
-        const btnRect = button && button.isConnected ? button.getBoundingClientRect() : rect;
-
-        // Vertical flip if clipped on top or bottom
         if (!configs.verticalLayoutTooltip) {
-            const spaceAbove = Math.max(0, btnRect.top - margin - 8);
-            const spaceBelow = Math.max(0, vh - btnRect.bottom - margin - 8);
+            const spaceAbove = Math.max(0, btnRect.top - margin - 6);
+            const spaceBelow = Math.max(0, vh - btnRect.bottom - margin - 6);
+            const panelHeight = panel.offsetHeight || 0;
 
-            if (!panel._panelOnBottom && rect.top < margin && spaceBelow > spaceAbove) {
+            if (!panel._panelOnBottom && panelHeight > spaceAbove && spaceBelow > spaceAbove) {
                 movePanelToBottom(panel, button, staticPanelMode);
-            } else if (panel._panelOnBottom && rect.bottom > vh - margin && spaceAbove > spaceBelow) {
+            } else if (panel._panelOnBottom && panelHeight > spaceBelow && spaceAbove > spaceBelow) {
                 movePanelToTop(panel, staticPanelMode);
             }
 
-            // Cap inner scrollable container height so tall dictionary/translation cards never clip
+            // Cap inner scrollable container height (only update if changed by > 2px to avoid ResizeObserver thrashing)
             const availH = panel._panelOnBottom ? spaceBelow : spaceAbove;
             const inner = panel.querySelector('.selecton-hover-panel-container');
             if (inner && availH > 60) {
-                inner.style.maxHeight = `${Math.max(70, Math.min(360, availH - 28))}px`;
+                const newMaxH = Math.round(Math.max(70, Math.min(360, availH - 30)));
+                if (Math.abs((panel._lastMaxHeight || 0) - newMaxH) > 2) {
+                    panel._lastMaxHeight = newMaxH;
+                    inner.style.maxHeight = `${newMaxH}px`;
+                }
             }
-        }
 
-        // Re-measure after potential vertical flip / maxHeight update
-        const finalRect = panel.getBoundingClientRect();
-        let shiftX = 0;
-        if (finalRect.left < margin) {
-            shiftX = margin - finalRect.left;
-        } else if (finalRect.right > vw - margin) {
-            shiftX = (vw - margin) - finalRect.right;
-        }
+            // Pure mathematical horizontal clamping via button-local `left` (zero transform transition lag!)
+            const panelWidth = Math.min(maxAllowedW, panel.offsetWidth || maxAllowedW);
+            let targetLeft = panel._reverseOrder ? btnRect.left : (btnRect.right - panelWidth);
 
-        // Guard against extreme viewport overflow on tiny windows
-        if (finalRect.width + margin * 2 >= vw) {
-            shiftX = margin - finalRect.left;
-        }
+            if (targetLeft + panelWidth > vw - margin) {
+                targetLeft = vw - margin - panelWidth;
+            }
+            if (targetLeft < margin) {
+                targetLeft = margin;
+            }
 
-        panel._shiftX = shiftX;
-        if (applyVisibleTransform) {
-            applyVisibleTransform();
-        } else {
-            const dxBase = panel.style.getPropertyValue('--selecton-panel-dx') || '0px';
-            panel.style.setProperty('--selecton-panel-shift-x', `${Math.round(shiftX)}px`);
-            panel.style.transform = `translate(calc(${dxBase} + ${Math.round(shiftX)}px), 0px)`;
+            panel.style.right = 'unset';
+            panel.style.left = `${Math.round(targetLeft - btnRect.left)}px`;
+            panel.style.transform = 'none';
         }
-    } catch (e) {}
+    } catch (e) {
+        // Non-fatal
+    } finally {
+        panel._repositioning = false;
+    }
 }
 
 function checkHoverPanelHorizontalOverflow(panel) {
-    repositionHoverPanel(panel, panel && panel.parentNode ? panel.parentNode : null, false, null);
+    repositionHoverPanel(panel, panel && panel.parentNode ? panel.parentNode : null, false);
 }
 
-function revealHoverPanel(panel, dxTransformValue, applyVisibleTransform, reposition) {
-    if (panel._isVisible && panel.style.opacity === '1') {
-        if (reposition) reposition();
-        return;
-    }
+function revealHoverPanel(panel, reposition) {
     panel._isVisible = true;
     panel.style.width = 'max-content';
     panel.style.visibility = 'visible';
+    panel.style.transform = 'none';
+
+    // Clamp mathematically BEFORE painting visible opacity to prevent any jump/cutoff flash
+    if (reposition) reposition();
 
     requestAnimationFrame(() => {
         if (!panel || !panel.isConnected || !panel._isVisible) return;
+        if (reposition) reposition();
         panel.style.opacity = '1';
-        if (applyVisibleTransform) applyVisibleTransform();
-        else panel.style.transform = `translate(${dxTransformValue}, 0)`;
-
-        if (reposition) {
-            reposition();
-            // Double-check after layout/fonts settle
-            requestAnimationFrame(() => {
-                if (panel && panel.isConnected && panel._isVisible) reposition();
-            });
-        }
-
-        setTimeout(() => {
-            if (!panel || !tooltipIsShown || !panel._isVisible) return;
-            panel.style.pointerEvents = 'all';
-        }, Math.min(configs.animationDuration, 120));
+        panel.style.pointerEvents = 'all';
     });
 }
 
-function hideHoverPanel(panel, applyHiddenTransform) {
+function hideHoverPanel(panel) {
     panel._isVisible = false;
-    if (applyHiddenTransform) applyHiddenTransform();
     panel.style.opacity = '0';
     panel.style.pointerEvents = 'none';
 
@@ -363,5 +359,5 @@ function hideHoverPanel(panel, applyHiddenTransform) {
         if (!panel || panel._isVisible) return;
         panel.style.width = '0';
         panel.style.visibility = 'collapse';
-    }, Math.min(configs.animationDuration, 150));
+    }, Math.min(configs.animationDuration, 140));
 }

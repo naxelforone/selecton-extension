@@ -534,11 +534,24 @@ mod tests {
         assert_eq!(r.from_currency, "IDR");
         assert!((r.original_amount - 2_500_000.0).abs() < 0.1);
 
-        // $71,52 -> IDR (formatted without decimals!)
+        // $71,52 -> IDR (formatted with dot thousands separator, no decimals!)
         let r = detect_and_convert_currency("$71,52", "IDR", "USD", &rates).unwrap();
         assert_eq!(r.from_currency, "USD");
         assert_eq!(r.target_currency, "IDR");
-        assert!(!r.formatted_amount.contains('.'));
+        assert!(r.formatted_amount.contains('.'));
+        assert!(!r.formatted_amount.contains(','));
+        assert!(!r.formatted_amount.contains(' '));
+
+        // Verify exact dot thousands formatting: 248 USD -> 3.893.600 IDR (with rate 15700)
+        let r2 = detect_and_convert_currency("248 dollars", "IDR", "USD", &rates).unwrap();
+        assert_eq!(r2.formatted_amount, "3.893.600");
+
+        // Verify comma decimal formatting: 205lbs -> 92,99 kg
+        let u_lbs = detect_and_convert_unit("205lbs", "metric", true, false).unwrap();
+        assert_eq!(u_lbs.formatted_value, "92,99");
+
+        // Verify math dot thousands formatting: 2^10 -> 1.024
+        assert_eq!(evaluate_math("2^10").unwrap().formatted, "1.024");
 
         // Indonesian units: 5 ons -> 500 g, 10 inci -> 25.4 cm
         let u = detect_and_convert_unit("5 ons", "metric", true, false).unwrap();

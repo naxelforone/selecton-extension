@@ -142,10 +142,10 @@
 
 .hover-vertical-tooltip {
   all: revert;
-  transition: transform var(--selecton-anim-duration) ease-out, opacity var(--selecton-anim-duration) ease-out !important;
+  transition: opacity var(--selecton-anim-duration) ease-out !important;
   opacity: 0.0;
   /* z-index: 100001 !important; */
-  z-index: -1;
+  z-index: 100003 !important;
   position: absolute;
   margin: 0px !important;
   padding: 6px;
@@ -153,10 +153,33 @@
   border: 0.25px solid var(--selecton-outline-color);
   background: var(--selecton-background-color) !important;
   font-size: var(--selecton-font-size) !important;
-  max-width: 400%;
+  max-width: min(460px, calc(100vw - 16px));
   pointer-events: none;
   color: var(--selection-button-foreground);
   white-space: normal !important;
+  box-sizing: border-box !important;
+  transform: none;
+}
+
+/* Invisible hover bridge across the 4px gap between button and panel so mouseleave never flickers */
+.hover-vertical-tooltip.panel-on-bottom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 10px;
+  background: transparent;
+}
+
+.hover-vertical-tooltip.panel-on-top::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8px;
+  height: 10px;
+  background: transparent;
 }
 
 .no-padding-tooltip {

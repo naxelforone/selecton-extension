@@ -686,8 +686,11 @@
   "rhombus": {
     "message": "Rhombus"
   },
-  "ctrlSpaceAutoTranslate": {
-    "message": "Auto-translate selected text on Ctrl+Space"
+  "tabKeyAutoTranslate": {
+    "message": "Auto-translate selected text on Tab key"
+  },
+  "displayTranslateImmediately": {
+    "message": "Display translate immediately"
   },
   "prefetchTranslation": {
     "message": "Prefetch translations for faster lookup"

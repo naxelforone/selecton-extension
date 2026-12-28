@@ -33,6 +33,9 @@ console.log(`✓ English UI locale validated (${Object.keys(enMsg).length} keys,
 const contentJs = fs.readFileSync(path.join(distDir, 'content.js'), 'utf8');
 const backgroundJs = fs.readFileSync(path.join(distDir, 'background.js'), 'utf8');
 assert.ok(!contentJs.includes('new Function('), 'content.js must NOT contain unsafe new Function(');
+assert.ok(!contentJs.includes('ctrlSpaceAutoTranslate'), 'content.js must replace ctrlSpaceAutoTranslate with tabKeyAutoTranslate');
+assert.ok(contentJs.includes('tabKeyAutoTranslate'), 'content.js must include tabKeyAutoTranslate');
+assert.ok(contentJs.includes('displayTranslateImmediately'), 'content.js must include displayTranslateImmediately');
 assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
 console.log('✓ Security checks passed (no new Function in content.js, no window.open in background.js)');
 
@@ -118,9 +121,13 @@ assert.equal(analyze('10 inci').unit.convertedValue, 25.4);
 // Currencies (including Indonesian formats & screenshot 7 fix)
 assert.equal(analyze('71,52 AUD').currency.targetCurrency, 'IDR');
 assert.equal(analyze('$71,52').currency.targetCurrency, 'IDR');
-assert.ok(!analyze('$71,52').currency.formattedAmount.includes('.'), 'IDR formatted integer expected');
+assert.ok(analyze('$71,52').currency.formattedAmount.includes('.'), 'IDR must use dot thousands separator');
+assert.ok(!analyze('$71,52').currency.formattedAmount.includes(','), 'IDR formatted integer expected');
+assert.ok(!analyze('$71,52').currency.formattedAmount.includes(' '), 'IDR must not use space separator');
 assert.equal(analyze('$71,52', { primaryCurrency: 'USD', secondaryCurrency: '—' }).currency.targetCurrency, 'EUR');
 assert.equal(analyze('248 dollars').currency.fromCurrency, 'USD');
+assert.equal(analyze('248 dollars').currency.formattedAmount, '3.893.600');
+assert.equal(analyze('205lbs').unit.formattedValue, '92,99');
 assert.equal(analyze('3334,29 RUB').currency.fromCurrency, 'RUB');
 assert.equal(analyze('2 million euros').currency.originalAmount, 2_000_000);
 assert.equal(analyze('5,000.99 GBP').currency.originalAmount, 5000.99);
@@ -136,6 +143,7 @@ assert.equal(analyze('19:00', { preferredMetricsSystem: 'imperial' }).time.conve
 
 // Safe Math
 assert.equal(analyze('(12 + 8) * 3 / 2').math.value, 30);
+assert.equal(analyze('2^10').math.formatted, '1.024');
 assert.equal(analyze('+628123456789').math, null);
 
 // Classification

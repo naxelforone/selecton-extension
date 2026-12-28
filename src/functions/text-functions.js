@@ -40,9 +40,9 @@ const convertTime24to12 = (time24h) => {
 
 function splitNumberInGroups(stringNumber) {
     const parts = stringNumber.split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-    if (parts[1] == '00') parts[1] = ''; /// Remove empty .00 on end
-    return parts[1] == '' ? parts[0] : parts.join('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    if (parts[1] == '00' || !parts[1]) parts[1] = ''; /// Remove empty .00 on end
+    return parts[1] == '' ? parts[0] : parts.join(',');
 }
 
 function returnDomainFromUrl(url, firstLetterIsCapital = true) {

@@ -137,12 +137,14 @@ function setRegularTranslateButton(languageOfSelectedText, selectionLength, word
     translateButton.setAttribute('id', 'selecton-translate-button');
 
     const wantLive = configs.liveTranslation && selectionLength < 500;
-    const wantAutoOpen = Boolean(options && options.autoOpenTranslate);
+    const wantAutoOpen = Boolean((options && options.autoOpenTranslate) || configs.displayTranslateImmediately);
 
     if (wantLive || wantAutoOpen) {
         if (configs.translateSingleWordsImmediately && wordsCount === 1 && !/[:\/"'']/.test(textToUse) && !wantAutoOpen) {
             fetchTranslationFast(textToUse, 'auto', configs.languageToTranslate, null, translateButton, true, mySessionId);
         } else {
+            // Remove native browser tooltip so black "Translate" box never covers the translation panel
+            translateButton.removeAttribute('title');
             const panel = setLiveTranslateOnHoverButton(
                 textToUse,
                 'auto',
@@ -165,6 +167,7 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
 
     function ensureFetched() {
         if (!requestPromise) {
+            rendered = true;
             requestPromise = fetchTranslationFast(
                 word,
                 sourceLang,
@@ -183,7 +186,6 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
         `<div class="selecton-hover-panel-container">${chrome.i18n.getMessage('translating') ?? 'Translating'}...</div>`,
         () => {
             if (!rendered) {
-                rendered = true;
                 ensureFetched();
             }
         },
@@ -197,7 +199,7 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
     liveTranslationPanel.classList.add('selecton-hover-panel-content');
     translateButton.appendChild(liveTranslationPanel);
 
-    // Speculative prefetch for words & short phrases so hover / Ctrl+Space feels instant!
+    // Speculative prefetch for words & short phrases so hover / Tab feels instant!
     if (configs.prefetchTranslation && word.length <= 150 && !autoOpen) {
         setTimeout(() => {
             if (mySessionId === tooltipSessionId && !requestPromise) {
@@ -206,14 +208,15 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
         }, 40);
     }
 
-    // Immediate open & pin when invoked via Ctrl+Space
+    // Immediate open & pin when invoked via Tab or "Display translate immediately"
     if (autoOpen) {
-        setTimeout(() => {
-            if (mySessionId !== tooltipSessionId || !liveTranslationPanel.isConnected) return;
-            rendered = true;
-            liveTranslationPanel._revealAndPin();
-            ensureFetched();
-        }, 10);
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                if (mySessionId !== tooltipSessionId || !liveTranslationPanel.isConnected) return;
+                liveTranslationPanel._revealAndPin();
+                ensureFetched();
+            });
+        });
     }
 
     return liveTranslationPanel;
