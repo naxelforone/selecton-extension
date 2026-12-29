@@ -214,4 +214,4 @@ UTILS.DOMNodePathStep.prototype = {
     toString: function () {
         return this.value;
     }
-}
+};

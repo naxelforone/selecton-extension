@@ -1,30 +1,39 @@
 mod cache;
 mod classify;
 mod currency;
+mod dict_parse;
 mod html;
 mod math;
 mod tech_dict;
 mod time;
 mod units;
 
-use cache::{CacheEntry, LruCache};
+use cache::{CacheEntry, DictionaryPayload, LruCache, MissCache};
 use classify::{classify_text, TextClassification};
 use currency::{detect_and_convert_currency, CurrencyConversion};
+use dict_parse::{parse_dict_response, ParseDictRequest};
 use math::{evaluate_math, MathResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::slice;
 use std::sync::Mutex;
-use tech_dict::dict_query_keys;
+use tech_dict::{dict_query_keys, DictQueryKeys};
 use time::{detect_and_convert_time, TimeConversion};
 use units::{detect_and_convert_unit, UnitConversion};
 
 static CACHE: Mutex<Option<LruCache>> = Mutex::new(None);
+static MISS_CACHE: Mutex<Option<MissCache>> = Mutex::new(None);
 
 fn with_cache<R, F: FnOnce(&mut LruCache) -> R>(f: F) -> R {
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(LruCache::new);
     f(cache)
+}
+
+fn with_miss_cache<R, F: FnOnce(&mut MissCache) -> R>(f: F) -> R {
+    let mut guard = MISS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let mc = guard.get_or_insert_with(MissCache::new);
+    f(mc)
 }
 
 #[derive(Debug, Deserialize)]
@@ -293,6 +302,7 @@ pub extern "C" fn wasm_cache_stats() -> u64 {
 #[no_mangle]
 pub extern "C" fn wasm_cache_clear() -> u64 {
     with_cache(|c| c.clear());
+    with_miss_cache(|m| m.clear());
     pack_output(r#"{"ok":true,"entries":0}"#.to_string())
 }
 
@@ -336,6 +346,156 @@ pub extern "C" fn wasm_dict_query_keys(ptr: *const u8, len: usize) -> u64 {
     };
     let keys = dict_query_keys(&text);
     pack_output(serde_json::to_string(&keys).unwrap_or_else(|_| r#"{"norm":"","compact":"","stems":[]}"#.to_string()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreflightProviderReq {
+    id: String,
+    cache_key: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DictPreflightRequest {
+    text: String,
+    #[serde(default)]
+    target_lang: String,
+    #[serde(default)]
+    now_ms: u64,
+    #[serde(default = "default_true")]
+    cache_enabled: bool,
+    #[serde(default)]
+    providers: Vec<PreflightProviderReq>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreflightProviderState {
+    cached: Option<DictionaryPayload>,
+    missed: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DictPreflightResponse {
+    clean_term: String,
+    norm_term: String,
+    word_count: usize,
+    is_likely_indonesian: bool,
+    query_keys: DictQueryKeys,
+    cached_translation: Option<CacheEntry>,
+    provider_states: HashMap<String, PreflightProviderState>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MissPutRequest {
+    provider_key: String,
+    norm_term: String,
+    #[serde(default)]
+    now_ms: u64,
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_parse_dict_response(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    let resp = match serde_json::from_str::<ParseDictRequest>(input) {
+        Ok(req) => match parse_dict_response(&req) {
+            Some(dict) => serde_json::json!({ "ok": true, "dictionary": dict }),
+            None => serde_json::json!({ "ok": false }),
+        },
+        Err(_) => serde_json::json!({ "ok": false }),
+    };
+    pack_output(serde_json::to_string(&resp).unwrap_or_else(|_| r#"{"ok":false}"#.to_string()))
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_dict_preflight(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    let Ok(req) = serde_json::from_str::<DictPreflightRequest>(input) else {
+        return pack_output(r#"{"error":"invalid"}"#.to_string());
+    };
+
+    let cls = classify_text(&req.text);
+    let clean_term = if cls.word_count == 1 {
+        let trimmed = cls.normalized.trim_matches(|c: char| {
+            matches!(
+                c,
+                '.' | ',' | '!' | '?' | ';' | ':' | '"' | '\'' | '(' | ')' | '«' | '»' | '“' | '”' | '—' | '–' | '-'
+            )
+        });
+        if trimmed.is_empty() {
+            cls.normalized.clone()
+        } else {
+            trimmed.to_string()
+        }
+    } else {
+        cls.normalized.clone()
+    };
+    let norm_term = clean_term.to_lowercase();
+    let query_keys = dict_query_keys(&req.text);
+
+    let cached_translation = if req.cache_enabled && !req.target_lang.trim().is_empty() {
+        with_cache(|c| c.get("translate", &req.text, &req.target_lang, req.now_ms, false).map(|(e, _)| e))
+    } else {
+        None
+    };
+
+    let mut provider_states = HashMap::with_capacity(req.providers.len());
+    for p in &req.providers {
+        if p.id == "tech_sqlite" {
+            provider_states.insert(
+                p.id.clone(),
+                PreflightProviderState {
+                    cached: None,
+                    missed: false,
+                },
+            );
+            continue;
+        }
+        let cached = if req.cache_enabled {
+            with_cache(|c| {
+                c.get("dict_prov", &clean_term, &p.cache_key, req.now_ms, false)
+                    .and_then(|(e, _)| e.dictionary)
+            })
+        } else {
+            None
+        };
+        let missed = if cached.is_none() {
+            with_miss_cache(|m| m.has_miss(&p.cache_key, &norm_term, req.now_ms))
+        } else {
+            false
+        };
+        provider_states.insert(p.id.clone(), PreflightProviderState { cached, missed });
+    }
+
+    let resp = DictPreflightResponse {
+        clean_term,
+        norm_term,
+        word_count: cls.word_count,
+        is_likely_indonesian: cls.is_likely_indonesian,
+        query_keys,
+        cached_translation,
+        provider_states,
+    };
+    pack_output(serde_json::to_string(&resp).unwrap_or_else(|_| "{}".to_string()))
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_miss_put(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    if let Ok(req) = serde_json::from_str::<MissPutRequest>(input) {
+        with_miss_cache(|m| m.put_miss(&req.provider_key, &req.norm_term, req.now_ms));
+        return pack_output(r#"{"ok":true}"#.to_string());
+    }
+    pack_output(r#"{"ok":false}"#.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_miss_clear() -> u64 {
+    with_miss_cache(|m| m.clear());
+    pack_output(r#"{"ok":true}"#.to_string())
 }
 
 #[no_mangle]
@@ -680,5 +840,102 @@ mod tests {
 
         // Single token should never include itself in stems
         assert!(!ex.stems.contains(&"exploits".to_string()));
+    }
+
+    #[test]
+    fn test_wasm_parse_dict_response() {
+        // Oxford Languages (SaaS)
+        let ox = parse_dict_response(&ParseDictRequest {
+            provider: "oxford".into(),
+            word: "SaaS".into(),
+            raw_json: r#"{"src":"en","definitions":[{"pos":"noun","base_form":"SaaS","entry":[{"gloss":"a method of software delivery.","label_info":{"subject":["Computing"]}}]}]}"#.into(),
+            prefer_id_section: false,
+            lang: "en".into(),
+            source_name: String::new(),
+            json_path: String::new(),
+        }).unwrap();
+        assert_eq!(ox.source.as_deref(), Some("Oxford Languages"));
+        assert_eq!(ox.category.as_deref(), Some("Computing"));
+        assert_eq!(ox.meanings[0].part_of_speech, "noun");
+
+        // Wiktionary HTML stripped in Rust
+        let wk = parse_dict_response(&ParseDictRequest {
+            provider: "wiktionary".into(),
+            word: "SaaS".into(),
+            raw_json: r#"{"en":[{"partOfSpeech":"Noun","definitions":[{"definition":"<span class=\"x\">Acronym</span> of <a href=\"/w\">software &amp; service</a>."}]}]}"#.into(),
+            prefer_id_section: false,
+            lang: "en".into(),
+            source_name: String::new(),
+            json_path: String::new(),
+        }).unwrap();
+        assert_eq!(wk.meanings[0].definitions[0], "Acronym of software & service.");
+
+        // id.wiktionary KBBI
+        let kb = parse_dict_response(&ParseDictRequest {
+            provider: "id_wiktionary".into(),
+            word: "fana".into(),
+            raw_json: r#"{"query":{"pages":[{"title":"fana","extract":"\n== Bahasa Indonesia ==\n\ntidak kekal\n\n“fana” di Kamus Besar Bahasa Indonesia.\n"}]}}"#.into(),
+            prefer_id_section: true,
+            lang: "id".into(),
+            source_name: String::new(),
+            json_path: String::new(),
+        }).unwrap();
+        assert_eq!(kb.source.as_deref(), Some("Wiktionary ID (KBBI)"));
+        assert!(kb.meanings[0].definitions[0].contains("tidak kekal"));
+
+        // Wikipedia
+        let wp = parse_dict_response(&ParseDictRequest {
+            provider: "wikipedia".into(),
+            word: "Rust".into(),
+            raw_json: r#"{"query":{"pages":[{"pageid":123,"title":"Rust","extract":"A systems programming language."}]}}"#.into(),
+            prefer_id_section: false,
+            lang: "en".into(),
+            source_name: String::new(),
+            json_path: String::new(),
+        }).unwrap();
+        assert_eq!(wp.source_url.as_deref(), Some("https://en.wikipedia.org/?curid=123"));
+
+        // FreeDictionaryAPI.com v1 custom parser
+        let fd = parse_dict_response(&ParseDictRequest {
+            provider: "custom".into(),
+            word: "SaaS".into(),
+            raw_json: r#"{"word":"SaaS","entries":[{"partOfSpeech":"noun","pronunciations":[{"text":"/sæs/"}],"senses":[{"definition":"Acronym of software as a service."}]}]}"#.into(),
+            prefer_id_section: false,
+            lang: "en".into(),
+            source_name: "FreeDictionaryAPI".into(),
+            json_path: String::new(),
+        }).unwrap();
+        assert_eq!(fd.source.as_deref(), Some("FreeDictionaryAPI"));
+        assert_eq!(fd.phonetic.as_deref(), Some("/sæs/"));
+
+        // Dot-path custom parser
+        let dp = parse_dict_response(&ParseDictRequest {
+            provider: "custom".into(),
+            word: "foo".into(),
+            raw_json: r#"{"data":{"defs":["first def"]}}"#.into(),
+            prefer_id_section: false,
+            lang: "en".into(),
+            source_name: "DotAPI".into(),
+            json_path: "data.defs".into(),
+        }).unwrap();
+        assert_eq!(dp.meanings[0].definitions[0], "first def");
+    }
+
+    #[test]
+    fn test_dict_preflight_and_miss_cache() {
+        let mut mc = MissCache::new();
+        assert!(!mc.has_miss("kbbi", "saas", 1_000));
+        mc.put_miss("kbbi", "saas", 1_000);
+        assert!(mc.has_miss("kbbi", "saas", 2_000));
+        // Expires after 10 minutes
+        assert!(!mc.has_miss("kbbi", "saas", 1_000 + 10 * 60 * 1000 + 1));
+        // Never caches tech_sqlite misses
+        mc.put_miss("tech_sqlite", "foo", 1_000);
+        assert!(!mc.has_miss("tech_sqlite", "foo", 2_000));
+        // Clear works
+        mc.put_miss("oxford", "xyz", 1_000);
+        assert!(mc.has_miss("oxford", "xyz", 2_000));
+        mc.clear();
+        assert!(!mc.has_miss("oxford", "xyz", 2_000));
     }
 }

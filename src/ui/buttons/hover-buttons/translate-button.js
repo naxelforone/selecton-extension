@@ -515,7 +515,12 @@ function addTranslateButton(onFinish, selectionLength, wordsCount, options = {})
 
                     const userBaseLang = String(configs.languageToTranslate || 'en').split(/[-_]/)[0].toLowerCase();
                     const detBaseLang = String(detectedLang || '').split(/[-_]/)[0].toLowerCase();
-                    if (!options.autoOpenTranslate && configs.hideTranslateButtonForUserLanguage && result.isReliable && detBaseLang === userBaseLang && !isLikelySingleWordForDict(textSnapshot)) {
+                    const maxDictWords = configs.techDictionaryEnabled !== false
+                        ? Math.max(Number(configs.dictionaryButtonWordsAmount) || 1, 4)
+                        : (Number(configs.dictionaryButtonWordsAmount) || 1);
+                    const keepForUnifiedDict =
+                        configs.combineTranslateAndDictionary !== false && wordsCount <= maxDictWords;
+                    if (!options.autoOpenTranslate && !keepForUnifiedDict && configs.hideTranslateButtonForUserLanguage && result.isReliable && detBaseLang === userBaseLang && !isLikelySingleWordForDict(textSnapshot)) {
                         if (activeTranslatePanelController && activeTranslatePanelController._isPinned) return;
                         translateButton.style.display = 'none';
                         if (typeof clampTooltipToViewport === 'function') clampTooltipToViewport();

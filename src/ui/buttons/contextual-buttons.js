@@ -371,6 +371,48 @@ function addContextualButtons(callbackOnFinish, options = {}) {
         function addStaticButtons() {
             if (mySessionId !== tooltipSessionId || !tooltip) return;
 
+            // Priority order: Search → Copy → Translate (unified with Dict when enabled) → Dictionary → Highlight → Expand → Copy Link → Quote
+            const maxDictWords = configs.techDictionaryEnabled !== false
+                ? Math.max(Number(configs.dictionaryButtonWordsAmount) || 1, 4)
+                : (Number(configs.dictionaryButtonWordsAmount) || 1);
+            const showSeparateDictionary =
+                configs.showDictionaryButton &&
+                !containsSpecialSymbols &&
+                !contextButtonWasAdded &&
+                wordsCount <= maxDictWords &&
+                (!wantTranslate || configs.combineTranslateAndDictionary === false);
+
+            if (showSeparateDictionary) {
+                addDictionaryButton(selectionLength);
+            }
+
+            if (configs.addMarkerButton) {
+                addMarkerButton();
+            }
+
+            if (configs.addExtendSelectionButton) {
+                const extendSelectionBtn = addBasicTooltipButton(chrome.i18n.getMessage('extendSelection'), extendSelectionIcon, function () {
+                    extendSelectionToParentEl();
+                    setTimeout(function () {
+                        selection = window.getSelection();
+                        selectedText = selection.toString().trim();
+                        if (selection && selectedText.length > 0) {
+                            createTooltip(lastMouseUpEvent, true);
+                        }
+                    }, 300);
+                });
+                extendSelectionBtn.title = chrome.i18n.getMessage('extendSelectionTooltip');
+                extendSelectionBtn.id = 'selecton-extend-selection-button';
+            }
+
+            if (configs.addButtonToCopyLinkToText) {
+                const copyTextLinkBtn = addBasicTooltipButton(chrome.i18n.getMessage('linkToTextLabel'), linkIcon, function () {
+                    const urlWithText = window.location.href + '#:~:text=' + encodeURIComponent(textSnapshot);
+                    copyManuallyToClipboard(urlWithText);
+                });
+                copyTextLinkBtn.title = chrome.i18n.getMessage('linkToTextDescription');
+            }
+
             if (configs.addQuoteButton) {
                 // O(1) live tag lookup — avoids expensive querySelectorAll(':not(...)') on huge DOMs
                 const textareas = document.getElementsByTagName('textarea');
@@ -400,40 +442,6 @@ function addContextualButtons(callbackOnFinish, options = {}) {
                         setTimeout(() => textArea.focus(), 50);
                     });
                 }
-            }
-
-            const maxDictWords = configs.techDictionaryEnabled !== false
-                ? Math.max(Number(configs.dictionaryButtonWordsAmount) || 1, 4)
-                : (Number(configs.dictionaryButtonWordsAmount) || 1);
-            if (configs.showDictionaryButton && !containsSpecialSymbols && !contextButtonWasAdded && wordsCount <= maxDictWords) {
-                addDictionaryButton(selectionLength);
-            }
-
-            if (configs.addMarkerButton) {
-                addMarkerButton();
-            }
-
-            if (configs.addButtonToCopyLinkToText) {
-                const copyTextLinkBtn = addBasicTooltipButton(chrome.i18n.getMessage('linkToTextLabel'), linkIcon, function () {
-                    const urlWithText = window.location.href + '#:~:text=' + encodeURIComponent(textSnapshot);
-                    copyManuallyToClipboard(urlWithText);
-                });
-                copyTextLinkBtn.title = chrome.i18n.getMessage('linkToTextDescription');
-            }
-
-            if (configs.addExtendSelectionButton) {
-                const extendSelectionBtn = addBasicTooltipButton(chrome.i18n.getMessage('extendSelection'), extendSelectionIcon, function () {
-                    extendSelectionToParentEl();
-                    setTimeout(function () {
-                        selection = window.getSelection();
-                        selectedText = selection.toString().trim();
-                        if (selection && selectedText.length > 0) {
-                            createTooltip(lastMouseUpEvent, true);
-                        }
-                    }, 300);
-                });
-                extendSelectionBtn.title = chrome.i18n.getMessage('extendSelectionTooltip');
-                extendSelectionBtn.id = 'selecton-extend-selection-button';
             }
 
             if (configs.collapseButtons) {

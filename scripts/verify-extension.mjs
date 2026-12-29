@@ -56,7 +56,7 @@ console.log('✓ Security checks passed (no new Function in content.js, no windo
 const wasmPath = path.join(distDir, 'wasm/selecton_core.wasm');
 assert.ok(fs.existsSync(wasmPath), 'dist/wasm/selecton_core.wasm missing');
 const wasmBytes = fs.readFileSync(wasmPath);
-assert.ok(wasmBytes.length < 300 * 1024, `WASM too large: ${wasmBytes.length} bytes`);
+assert.ok(wasmBytes.length < 380 * 1024, `WASM too large: ${wasmBytes.length} bytes`);
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
 const ex = instance.exports;
 const enc = new TextEncoder();
@@ -499,3 +499,99 @@ assert.ok(indexCss.includes('selecton-source-pill'), 'index.css must style selec
 assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
 
 console.log('✓ Parallel priority race, hedge abort, non-redirect buttons & streaming multi-source pills verified');
+
+// 10. Verify Rust/WASM dict parser, preflight, miss cache, unified button & button priority order
+const wOx = callWasm(ex.wasm_parse_dict_response, {
+  provider: 'oxford',
+  word: 'SaaS',
+  rawJson: JSON.stringify({
+    src: 'en',
+    definitions: [{
+      pos: 'noun',
+      base_form: 'SaaS',
+      entry: [{ gloss: 'software accessed online via subscription.', label_info: { subject: ['Computing'] } }],
+    }],
+  }),
+});
+assert.equal(wOx.ok, true);
+assert.equal(wOx.dictionary.source, 'Oxford Languages');
+assert.equal(wOx.dictionary.category, 'Computing');
+
+const wWk = callWasm(ex.wasm_parse_dict_response, {
+  provider: 'wiktionary',
+  word: 'SaaS',
+  lang: 'en',
+  rawJson: JSON.stringify({
+    en: [{ partOfSpeech: 'Noun', definitions: [{ definition: '<span>Acronym</span> of <a href="/w">software &amp; service</a>.' }] }],
+  }),
+});
+assert.equal(wWk.ok, true);
+assert.equal(wWk.dictionary.meanings[0].definitions[0], 'Acronym of software & service.');
+
+const wKb = callWasm(ex.wasm_parse_dict_response, {
+  provider: 'id_wiktionary',
+  word: 'fana',
+  lang: 'id',
+  preferIdSection: true,
+  rawJson: JSON.stringify({
+    query: { pages: [{ title: 'fana', extract: '\n== Bahasa Indonesia ==\n\ntidak kekal\n\n“fana” di Kamus Besar Bahasa Indonesia.\n' }] },
+  }),
+});
+assert.equal(wKb.ok, true);
+assert.ok(wKb.dictionary.meanings[0].definitions[0].includes('tidak kekal'));
+
+const wCustom = callWasm(ex.wasm_parse_dict_response, {
+  provider: 'custom',
+  word: 'foo',
+  sourceName: 'DotAPI',
+  jsonPath: 'data.def',
+  rawJson: JSON.stringify({ data: { def: 'from rust dot path' } }),
+});
+assert.equal(wCustom.ok, true);
+assert.equal(wCustom.dictionary.meanings[0].definitions[0], 'from rust dot path');
+
+// Test wasm_dict_preflight + wasm_miss_put + wasm_miss_clear
+callWasm(ex.wasm_cache_clear);
+callWasm(ex.wasm_cache_put, {
+  kind: 'dict_prov',
+  text: 'fana',
+  targetLang: 'kbbi',
+  entry: { translation: null, srcLang: 'id', dictionary: wKb.dictionary, provider: 'Wiktionary ID (KBBI)', timestampMs: Date.now() },
+  maxEntries: 2000,
+});
+callWasm(ex.wasm_miss_put, { providerKey: 'oxford', normTerm: 'fana', nowMs: Date.now() });
+const pre = callWasm(ex.wasm_dict_preflight, {
+  text: 'fana',
+  targetLang: 'id',
+  nowMs: Date.now(),
+  cacheEnabled: true,
+  providers: [
+    { id: 'kbbi', cacheKey: 'kbbi' },
+    { id: 'oxford', cacheKey: 'oxford' },
+  ],
+});
+assert.equal(pre.isLikelyIndonesian, true);
+assert.ok(pre.providerStates.kbbi.cached, 'expected kbbi cached hit from preflight');
+assert.equal(pre.providerStates.oxford.missed, true, 'expected oxford miss flag from preflight');
+callWasm(ex.wasm_miss_clear);
+const preAfterClear = callWasm(ex.wasm_dict_preflight, {
+  text: 'fana',
+  targetLang: 'id',
+  nowMs: Date.now(),
+  cacheEnabled: true,
+  providers: [{ id: 'oxford', cacheKey: 'oxford' }],
+});
+assert.equal(preAfterClear.providerStates.oxford.missed, false);
+
+// Verify unified button & exact button priority order in contextual-buttons.js
+assert.ok(contentJs.includes('combineTranslateAndDictionary'), 'content.js must include combineTranslateAndDictionary');
+const ctxSrc = fs.readFileSync(path.join(root, 'src/ui/buttons/contextual-buttons.js'), 'utf8');
+const iDict = ctxSrc.indexOf('addDictionaryButton(');
+const iMarker = ctxSrc.indexOf('addMarkerButton()');
+const iExpand = ctxSrc.indexOf("extendSelectionIcon");
+const iLink = ctxSrc.indexOf("linkToTextLabel");
+const iQuote = ctxSrc.indexOf("configs.addQuoteButton");
+assert.ok(iDict > 0 && iDict < iMarker && iMarker < iExpand && iExpand < iLink && iLink < iQuote,
+  'contextual-buttons.js must order Dictionary -> Highlight -> Expand -> Copy Link -> Quote');
+
+console.log(`✓ Rust/WASM dict parser, preflight, miss cache, unified button & priority order verified (${(wasmBytes.length / 1024).toFixed(2)} KB)`);

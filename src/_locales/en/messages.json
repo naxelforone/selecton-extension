@@ -748,5 +748,8 @@
   },
   "addDictionaryProvider": {
     "message": "Add new provider"
+  },
+  "combineTranslateAndDictionary": {
+    "message": "Combine Translate and Dictionary into one unified button"
   }
 }

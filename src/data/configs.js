@@ -89,6 +89,7 @@ const configs = {
     "translationCacheEnabled": true,
     "translationCacheMaxEntries": 2000,
     "dictionaryLookupForSingleWord": true,
+    "combineTranslateAndDictionary": true,
     "techDictionaryEnabled": true,
     "dictionaryProviders": [
         { "id": "tech_sqlite", "name": "Technical Dictionary (SQLite)", "type": "builtin", "enabled": true },

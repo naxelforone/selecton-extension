@@ -541,10 +541,13 @@ function queryTier(db, sql, params) {
   return rows.length > 0 ? rows[0] : null;
 }
 
-export async function lookupTechTerm(text) {
+export async function lookupTechTerm(text, precomputedKeys = null) {
   if (!isEligibleText(text)) return null;
   const db = await initTechDb();
-  const { norm, compact, stems } = await getQueryKeys(text);
+  const keys = (precomputedKeys && typeof precomputedKeys.norm === 'string')
+    ? precomputedKeys
+    : await getQueryKeys(text);
+  const { norm, compact, stems = [] } = keys;
   if (!norm) return null;
 
   // Tier 1: exact normalized term or alias (user overrides always win)

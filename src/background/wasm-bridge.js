@@ -201,3 +201,34 @@ export async function wasmDictQueryKeys(text) {
   await initWasm();
   return callWasmJson(wasmExports.wasm_dict_query_keys, { text: String(text || '') });
 }
+
+export async function wasmParseDictResponse(req) {
+  await initWasm();
+  const res = callWasmJson(wasmExports.wasm_parse_dict_response, req);
+  return res && res.ok && res.dictionary ? res.dictionary : null;
+}
+
+export async function wasmDictPreflight(req) {
+  await ensureCacheHydrated();
+  return callWasmJson(wasmExports.wasm_dict_preflight, {
+    text: String((req && req.text) || ''),
+    targetLang: String((req && req.targetLang) || ''),
+    nowMs: (req && req.nowMs) || Date.now(),
+    cacheEnabled: req && req.cacheEnabled !== false,
+    providers: Array.isArray(req && req.providers) ? req.providers : [],
+  });
+}
+
+export async function wasmMissPut(providerKey, normTerm) {
+  await initWasm();
+  return callWasmJson(wasmExports.wasm_miss_put, {
+    providerKey: String(providerKey || ''),
+    normTerm: String(normTerm || ''),
+    nowMs: Date.now(),
+  });
+}
+
+export async function wasmMissClear() {
+  await initWasm();
+  return callWasmJson(wasmExports.wasm_miss_clear);
+}

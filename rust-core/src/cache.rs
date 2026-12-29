@@ -280,3 +280,56 @@ impl LruCache {
         count
     }
 }
+
+const MISS_CACHE_MAX_ENTRIES: usize = 500;
+const MISS_CACHE_TTL_MS: u64 = 10 * 60 * 1000;
+
+pub struct MissCache {
+    map: HashMap<String, u64>,
+}
+
+impl MissCache {
+    pub fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+        }
+    }
+
+    fn make_key(provider_key: &str, norm_term: &str) -> String {
+        format!("{}|{}", provider_key.trim().to_lowercase(), norm_term.trim().to_lowercase())
+    }
+
+    pub fn has_miss(&mut self, provider_key: &str, norm_term: &str, now_ms: u64) -> bool {
+        let key = Self::make_key(provider_key, norm_term);
+        if let Some(&ts) = self.map.get(&key) {
+            if now_ms > 0 && now_ms.saturating_sub(ts) > MISS_CACHE_TTL_MS {
+                self.map.remove(&key);
+                return false;
+            }
+            return true;
+        }
+        false
+    }
+
+    pub fn put_miss(&mut self, provider_key: &str, norm_term: &str, now_ms: u64) {
+        if provider_key.trim().eq_ignore_ascii_case("tech_sqlite") {
+            return;
+        }
+        if self.map.len() >= MISS_CACHE_MAX_ENTRIES {
+            if let Some(oldest_key) = self
+                .map
+                .iter()
+                .min_by_key(|(_, ts)| **ts)
+                .map(|(k, _)| k.clone())
+            {
+                self.map.remove(&oldest_key);
+            }
+        }
+        let key = Self::make_key(provider_key, norm_term);
+        self.map.insert(key, now_ms);
+    }
+
+    pub fn clear(&mut self) {
+        self.map.clear();
+    }
+}

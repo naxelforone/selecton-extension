@@ -39,15 +39,12 @@ function collapseButtons() {
         collapsedButtonsPanel.style.zIndex = '2';
         collapsedButtonsPanel.classList.add('default-padding-tooltip');
         
-        /// Append buttons to panel (never collapse pinned/auto-opened Translate button)
-        for (let i = buttonsCount; i > maxButtons; i--) {
-            const button = tooltip.children[i];
+        /// Preserve left-to-right priority order inside overflow panel (never collapse pinned/auto-opened Translate button)
+        const overflowButtons = Array.from(tooltip.children).slice(maxButtons + 1, buttonsCount + 1);
+        for (let i = 0; i < overflowButtons.length; i++) {
+            const button = overflowButtons[i];
             if (button && button.id === 'selecton-translate-button' && (configs.tabKeyAutoTranslate || configs.displayTranslateImmediately)) continue;
-            if (configs.verticalLayoutTooltip)
-                collapsedButtonsPanel.prepend(button);
-            else {
-                collapsedButtonsPanel.appendChild(button);
-            }
+            collapsedButtonsPanel.appendChild(button);
         }
 
         if (!configs.collapseAsSecondPanel)

@@ -5,8 +5,10 @@ import {
   wasmCachePut,
   wasmCacheStats,
   wasmCacheClear,
-  wasmStripHtml,
-  wasmExtractIdWiktionary,
+  wasmParseDictResponse,
+  wasmDictPreflight,
+  wasmMissPut,
+  wasmMissClear,
 } from '../background/wasm-bridge.js';
 import {
   initTechDb,
@@ -43,34 +45,13 @@ function isEligibleTechQuery(text) {
 const inFlightTranslations = new Map();
 const inFlightDictionary = new Map();
 
-// Short-TTL negative miss cache for online dictionary providers (skips repeated 404s)
-const providerMissCache = new Map();
-const PROVIDER_MISS_TTL_MS = 10 * 60 * 1000;
-const PROVIDER_MISS_MAX_ENTRIES = 500;
-
-function hasRecentProviderMiss(providerId, normKey) {
-  const key = `${providerId}|${normKey}`;
-  const ts = providerMissCache.get(key);
-  if (!ts) return false;
-  if (Date.now() - ts > PROVIDER_MISS_TTL_MS) {
-    providerMissCache.delete(key);
-    return false;
-  }
-  return true;
-}
-
 function recordProviderMiss(providerId, normKey) {
   if (providerId === 'tech_sqlite') return;
-  const key = `${providerId}|${normKey}`;
-  if (providerMissCache.size >= PROVIDER_MISS_MAX_ENTRIES) {
-    const oldestKey = providerMissCache.keys().next().value;
-    if (oldestKey !== undefined) providerMissCache.delete(oldestKey);
-  }
-  providerMissCache.set(key, Date.now());
+  wasmMissPut(providerId, normKey).catch(() => {});
 }
 
 function clearProviderMissCache() {
-  providerMissCache.clear();
+  wasmMissClear().catch(() => {});
 }
 
 // Circuit breaker for Google Translate `gtx` endpoint (429 rate limits)
@@ -113,6 +94,16 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 4500, externalSig
       externalSignal.removeEventListener('abort', onExternalAbort);
     }
   }
+}
+
+async function fetchTextWithTimeout(url, options = {}, timeoutMs = 4500, externalSignal = null) {
+  const res = await fetchWithTimeout(url, options, timeoutMs, externalSignal);
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.text();
 }
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 4500, externalSignal = null) {
@@ -652,54 +643,27 @@ async function testLocalAiConnection(cfg) {
 // Single-Word Dictionary
 // =======================
 
+async function parseViaWasmOrFallback(req, fallbackFn) {
+  try {
+    const parsed = await wasmParseDictResponse(req);
+    return parsed;
+  } catch (_) {
+    if (typeof fallbackFn === 'function') return fallbackFn();
+    return null;
+  }
+}
+
 async function fetchFreeDictionary(word, timeoutMs = 2000, signal = null) {
   const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(
     word.toLowerCase()
   )}`;
-  const json = await fetchJsonWithTimeout(url, {}, timeoutMs, signal);
-  if (!Array.isArray(json) || !json[0]) throw new Error('No Free Dictionary entry');
-
-  const item = json[0];
-  let phonetic = item.phonetic || null;
-  let audioUrl = null;
-  if (Array.isArray(item.phonetics)) {
-    for (const p of item.phonetics) {
-      if (!phonetic && p.text) phonetic = p.text;
-      if (!audioUrl && p.audio) audioUrl = p.audio;
-    }
-  }
-
-  const meanings = [];
-  const allSynonyms = new Set();
-  if (Array.isArray(item.meanings)) {
-    for (const m of item.meanings.slice(0, 3)) {
-      const defs = (m.definitions || [])
-        .slice(0, 2)
-        .map((d) => d.definition)
-        .filter(Boolean);
-      const syns = (m.synonyms || []).slice(0, 5);
-      syns.forEach((s) => allSynonyms.add(s));
-      if (defs.length > 0) {
-        meanings.push({
-          partOfSpeech: m.partOfSpeech || '',
-          definitions: defs,
-          synonyms: syns,
-        });
-      }
-    }
-  }
-
-  if (meanings.length === 0) throw new Error('Empty Free Dictionary meanings');
-
-  return {
-    word: item.word || word,
-    phonetic,
-    audioUrl,
-    meanings,
-    synonyms: Array.from(allSynonyms).slice(0, 6),
-    source: 'Free Dictionary',
-    sourceUrl: (item.sourceUrls && item.sourceUrls[0]) || null,
-  };
+  const rawJson = await fetchTextWithTimeout(url, {}, timeoutMs, signal);
+  const parsed = await parseViaWasmOrFallback(
+    { provider: 'free_dict', word, rawJson },
+    () => parseCustomProviderResponse(JSON.parse(rawJson), { name: 'Free Dictionary' }, word)
+  );
+  if (!parsed) throw new Error('No Free Dictionary entry');
+  return parsed;
 }
 
 async function fetchIdWiktionaryMediaWiki(word, timeoutMs = 2200, signal = null) {
@@ -707,116 +671,61 @@ async function fetchIdWiktionaryMediaWiki(word, timeoutMs = 2200, signal = null)
   const url = `https://id.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&exchars=600&format=json&formatversion=2&titles=${encodeURIComponent(
     cleanWord
   )}`;
-  const json = await fetchJsonWithTimeout(
+  const rawJson = await fetchTextWithTimeout(
     url,
     { headers: { Accept: 'application/json' } },
     timeoutMs,
     signal
   );
-  const page = json?.query?.pages?.[0];
-  if (!page || page.missing || !page.extract) {
-    throw new Error('No id.wiktionary extract');
-  }
-  const defs = await wasmExtractIdWiktionary(page.extract);
-  if (!defs || defs.length === 0) throw new Error('Empty KBBI/id.wiktionary defs');
-  return {
-    word: page.title || word,
-    phonetic: null,
-    audioUrl: null,
-    meanings: [
-      {
-        partOfSpeech: 'Bahasa Indonesia',
-        definitions: defs,
-        synonyms: [],
-      },
-    ],
-    synonyms: [],
-    source: 'Wiktionary ID (KBBI)',
-    sourceUrl: `https://id.wiktionary.org/wiki/${encodeURIComponent(cleanWord)}`,
-  };
+  const parsed = await wasmParseDictResponse({
+    provider: 'id_wiktionary',
+    word,
+    rawJson,
+    lang: 'id',
+    preferIdSection: true,
+  });
+  if (!parsed) throw new Error('Empty KBBI/id.wiktionary defs');
+  return parsed;
 }
 
 async function fetchWiktionary(word, lang = 'en', timeoutMs = 2000, preferIdSection = false, signal = null) {
   const cleanLang = normalizeLang(lang) || 'en';
-  // NOTE: id.wiktionary.org REST API returns HTTP 501; always use MediaWiki API for Indonesian!
   if (cleanLang === 'id') {
     return fetchIdWiktionaryMediaWiki(word, timeoutMs, signal);
   }
   const url = `https://${cleanLang}.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(
     word.toLowerCase()
   )}`;
-  const json = await fetchJsonWithTimeout(
+  const rawJson = await fetchTextWithTimeout(
     url,
     { headers: { Accept: 'application/json' } },
     timeoutMs,
     signal
   );
-  if (!json || typeof json !== 'object') throw new Error('Empty Wiktionary');
-
-  // Only prefer Indonesian section when looking up an Indonesian word (avoids returning ID for EN loanwords like "data"/"bank")
-  const idSection = Array.isArray(json.id) && json.id.length > 0 ? json.id : null;
-  const usedId = preferIdSection && !!idSection;
-  const entries = usedId
-    ? idSection
-    : (json[cleanLang] || json.en || idSection || Object.values(json)[0]);
-  if (!Array.isArray(entries) || entries.length === 0) {
-    throw new Error('No Wiktionary entries');
-  }
-
-  const meanings = [];
-  for (const entry of entries.slice(0, 3)) {
-    const rawDefs = (entry.definitions || []).slice(0, 2);
-    const defs = [];
-    for (const d of rawDefs) {
-      if (d && d.definition) {
-        const cleaned = await wasmStripHtml(d.definition);
-        if (cleaned) defs.push(cleaned);
-      }
-    }
-    if (defs.length > 0) {
-      meanings.push({
-        partOfSpeech: entry.partOfSpeech || '',
-        definitions: defs,
-        synonyms: [],
-      });
-    }
-  }
-
-  if (meanings.length === 0) throw new Error('No cleaned Wiktionary defs');
-
-  return {
+  const parsed = await wasmParseDictResponse({
+    provider: 'wiktionary',
     word,
-    phonetic: null,
-    audioUrl: null,
-    meanings,
-    synonyms: [],
-    source: usedId ? 'Wiktionary (ID)' : `Wiktionary · ${cleanLang}`,
-    sourceUrl: `https://${cleanLang}.wiktionary.org/wiki/${encodeURIComponent(word)}`,
-  };
+    rawJson,
+    lang: cleanLang,
+    preferIdSection,
+  });
+  if (!parsed) throw new Error('No Wiktionary entries');
+  return parsed;
 }
 
 async function fetchWikipediaSummary(text, lang = 'en', maxChars = 350, timeoutMs = 2200, signal = null) {
   const cleanLang = normalizeLang(lang) || 'en';
   const title = encodeURIComponent(text.trim().replaceAll(' ', '_'));
   const url = `https://${cleanLang}.wikipedia.org/w/api.php?action=query&exsectionformat=plain&prop=extracts&origin=*&exchars=${maxChars}&exlimit=1&explaintext=1&formatversion=2&format=json&titles=${title}`;
-  const json = await fetchJsonWithTimeout(url, {}, timeoutMs, signal);
-  const page = json?.query?.pages?.[0];
-  if (!page || !page.extract) throw new Error('No Wikipedia extract');
-  return {
-    word: page.title || text,
-    phonetic: null,
-    audioUrl: null,
-    meanings: [
-      {
-        partOfSpeech: '',
-        definitions: [page.extract.replaceAll('\n\n\n', '\n\n').trim()],
-        synonyms: [],
-      },
-    ],
-    synonyms: [],
-    source: `Wikipedia · ${cleanLang}`,
-    sourceUrl: page.pageid ? `https://${cleanLang}.wikipedia.org/?curid=${page.pageid}` : null,
-  };
+  const rawJson = await fetchTextWithTimeout(url, {}, timeoutMs, signal);
+  const parsed = await wasmParseDictResponse({
+    provider: 'wikipedia',
+    word: text,
+    rawJson,
+    lang: cleanLang,
+  });
+  if (!parsed) throw new Error('No Wikipedia extract');
+  return parsed;
 }
 
 async function fetchOxfordLanguages(word, timeoutMs = 2200, signal = null) {
@@ -827,8 +736,11 @@ async function fetchOxfordLanguages(word, timeoutMs = 2200, signal = null) {
     word
   )}`;
   try {
-    const json = await fetchJsonWithTimeout(url, { headers: { Accept: 'application/json' } }, timeoutMs, signal);
-    const parsed = parseOxfordLanguagesResponse(json, word);
+    const rawJson = await fetchTextWithTimeout(url, { headers: { Accept: 'application/json' } }, timeoutMs, signal);
+    const parsed = await parseViaWasmOrFallback(
+      { provider: 'oxford', word, rawJson, lang: 'en' },
+      () => parseOxfordLanguagesResponse(JSON.parse(rawJson), word)
+    );
     if (!parsed) throw new Error('No Oxford Languages entry');
     return parsed;
   } catch (err) {
@@ -841,8 +753,17 @@ async function fetchOxfordLanguages(word, timeoutMs = 2200, signal = null) {
 
 async function fetchCustomDictionaryProvider(provider, word, timeoutMs = 2400, signal = null) {
   const { url, headers } = buildCustomProviderRequest(provider, word);
-  const json = await fetchJsonWithTimeout(url, { headers }, timeoutMs, signal);
-  const parsed = parseCustomProviderResponse(json, provider, word);
+  const rawJson = await fetchTextWithTimeout(url, { headers }, timeoutMs, signal);
+  const parsed = await parseViaWasmOrFallback(
+    {
+      provider: 'custom',
+      word,
+      rawJson,
+      sourceName: provider.name || 'Custom Dictionary',
+      jsonPath: provider.jsonPath || '',
+    },
+    () => parseCustomProviderResponse(JSON.parse(rawJson), provider, word)
+  );
   if (!parsed) throw new Error(`No definition from ${provider.name || 'custom provider'}`);
   return parsed;
 }
@@ -875,11 +796,11 @@ function providerCacheLangKey(provider, langBase) {
 }
 
 async function runSingleDictionaryProvider(provider, ctx, signal = null, { allowNetwork = true } = {}) {
-  const { text, cleanTerm, normTerm, wordCount, langBase, maxChars, isLikelyIndonesian, cacheEnabled, maxEntries } = ctx;
+  const { text, cleanTerm, normTerm, wordCount, langBase, maxChars, isLikelyIndonesian, cacheEnabled, maxEntries, providerStates, queryKeys } = ctx;
 
   if (provider.id === 'tech_sqlite') {
     try {
-      const techDict = await lookupTechTerm(text);
+      const techDict = await lookupTechTerm(text, queryKeys || null);
       if (techDict) {
         return { dictionary: techDict, cached: false, fromTechDb: true };
       }
@@ -894,20 +815,27 @@ async function runSingleDictionaryProvider(provider, ctx, signal = null, { allow
   }
 
   const pCacheKey = providerCacheLangKey(provider, langBase);
+  const preState = providerStates && providerStates[provider.id];
 
-  // Per-provider LRU cache check (instant)
-  if (cacheEnabled) {
+  // Use single-call WASM preflight state when available (zero extra FFI round-trips!)
+  if (preState) {
+    if (preState.cached) {
+      return { dictionary: preState.cached, cached: true, fromTechDb: false };
+    }
+    if (!allowNetwork) return null;
+    if (preState.missed) return null;
+  } else if (cacheEnabled) {
     try {
       const cached = await wasmCacheGet('dict_prov', cleanTerm, pCacheKey, false);
       if (cached && cached.hit && cached.entry && cached.entry.dictionary) {
         return { dictionary: cached.entry.dictionary, cached: true, fromTechDb: false };
       }
     } catch (_) {}
+    if (!allowNetwork) return null;
   }
 
   if (!allowNetwork) return null;
   if (signal && signal.aborted) return null;
-  if (hasRecentProviderMiss(pCacheKey, normTerm)) return null;
 
   let result = null;
   try {
@@ -970,22 +898,47 @@ async function runSingleDictionaryProvider(provider, ctx, signal = null, { allow
   return null;
 }
 
+async function runDictPreflight(text, targetLang, rawProviders, cacheEnabled) {
+  const langBase = normalizeLang(targetLang || 'en');
+  try {
+    return await wasmDictPreflight({
+      text,
+      targetLang,
+      cacheEnabled,
+      providers: (rawProviders || []).map((p) => ({
+        id: p.id,
+        cacheKey: providerCacheLangKey(p, langBase),
+      })),
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
 async function lookupDictionaryByPriority(text, opts = {}) {
   const locale = cleanTargetLang(opts.locale || 'en');
   const langBase = normalizeLang(locale || 'en');
   const maxChars = Number(opts.maxChars) || 350;
   const cacheEnabled = opts.cacheEnabled !== false;
   const maxEntries = Number(opts.maxEntries) || 2000;
-  const isLikelyIndonesian = Boolean(opts.isLikelyIndonesian);
   const techDictionaryEnabled = opts.techDictionaryEnabled !== false;
   const localOnly = Boolean(opts.localOnly);
   const isEligibleForTech = isEligibleTechQuery(text);
-  const wordCount = String(text || '').trim().split(/\s+/).filter(Boolean).length;
-  const cleanTerm = wordCount === 1 ? (stripEdgePunctuation(text) || text.trim()) : text.trim();
-  const normTerm = cleanTerm.toLowerCase();
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 
   const rawProviders = await getStoredDictionaryProviders(opts.providers);
+  const preflight = opts.preflight || await runDictPreflight(text, locale, rawProviders, cacheEnabled);
+
+  const isLikelyIndonesian =
+    opts.isLikelyIndonesian !== undefined
+      ? Boolean(opts.isLikelyIndonesian)
+      : Boolean(preflight && preflight.isLikelyIndonesian);
+  const wordCount = (preflight && preflight.wordCount) || String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  const cleanTerm = (preflight && preflight.cleanTerm) || (wordCount === 1 ? (stripEdgePunctuation(text) || text.trim()) : text.trim());
+  const normTerm = (preflight && preflight.normTerm) || cleanTerm.toLowerCase();
+  const providerStates = (preflight && preflight.providerStates) || {};
+  const queryKeys = (preflight && preflight.queryKeys) || null;
+
   const ordered = resolveProviderOrder(rawProviders, {
     isLikelyIndonesian,
     techDictionaryEnabled,
@@ -994,7 +947,7 @@ async function lookupDictionaryByPriority(text, opts = {}) {
 
   if (ordered.length === 0) return null;
 
-  const ctx = { text, cleanTerm, normTerm, wordCount, langBase, maxChars, isLikelyIndonesian, cacheEnabled, maxEntries };
+  const ctx = { text, cleanTerm, normTerm, wordCount, langBase, maxChars, isLikelyIndonesian, cacheEnabled, maxEntries, providerStates, queryKeys };
 
   // Fast path: check #1 tech_sqlite synchronously before any network calls (0–2ms!)
   let remaining = ordered;
@@ -1015,20 +968,21 @@ async function lookupDictionaryByPriority(text, opts = {}) {
     return null;
   }
 
-  // Filter out providers ineligible by word count or known recent 404 miss
+  // Filter out providers ineligible by word count or known recent WASM miss cache
   const eligibleOnline = remaining.filter((p) => {
     if (p.id === 'tech_sqlite') return true;
     if (p.id === 'oxford' && wordCount > 3) return false;
     if ((p.id === 'kbbi' || p.id === 'free_dict' || p.id === 'wiktionary') && wordCount > 2) return false;
-    return !hasRecentProviderMiss(providerCacheLangKey(p, langBase), normTerm);
+    const st = providerStates[p.id];
+    return !(st && st.missed);
   });
 
   if (eligibleOnline.length === 0) return null;
 
   // Check if the highest-priority remaining provider already has a cached hit before firing parallel requests
-  if (cacheEnabled) {
-    const topCached = await runSingleDictionaryProvider(eligibleOnline[0], ctx, null, { allowNetwork: false });
-    if (topCached) return topCached;
+  const topState = providerStates[eligibleOnline[0].id];
+  if (topState && topState.cached) {
+    return { dictionary: topState.cached, cached: true, fromTechDb: false };
   }
 
   // Parallel Priority Race in batches of up to 4 (fast early-abort + 900ms hedge fallback!)
@@ -1159,32 +1113,38 @@ async function handleTranslateFast(payload) {
 
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 
+  // Single-call Rust/WASM preflight: classification + queryKeys + translation cache + per-provider cache/miss states
+  const rawProviders = await getStoredDictionaryProviders(payload.dictionaryProviders);
+  const preflight = await runDictPreflight(text, targetLang, rawProviders, cacheEnabled);
+  const preflightIndonesian = sourceLang === 'id'
+    ? true
+    : (preflight ? Boolean(preflight.isLikelyIndonesian) : await detectLikelyIndonesian(text, payload));
+
   // Local-only speculative prefetch: SQLite + WASM LRU cache only (zero wasted network quota!)
   if (localOnly) {
     if (isDictionaryFirst) {
-      const isLikelyIndonesian = sourceLang === 'id' ? true : await detectLikelyIndonesian(text, payload);
       const localDictHit = await lookupDictionaryByPriority(text, {
         locale: targetLang,
         maxChars: Number(payload.maxChars) || 350,
         isSingleWord: wordsCount === 1,
-        isLikelyIndonesian,
+        isLikelyIndonesian: preflightIndonesian,
         techDictionaryEnabled,
-        providers: payload.dictionaryProviders,
+        providers: rawProviders,
         cacheEnabled,
         maxEntries,
         localOnly: true,
+        preflight,
       }).catch(() => null);
       if (localDictHit && localDictHit.dictionary) {
         const dict = localDictHit.dictionary;
         let cachedTr = '';
-        let cachedSrc = isLikelyIndonesian ? 'id' : 'en';
+        let cachedSrc = preflightIndonesian ? 'id' : 'en';
         if (localDictHit.fromTechDb && targetBase === 'id' && dict.idGloss) {
           cachedTr = dict.idGloss;
-        } else if (cacheEnabled) {
-          const hit = await wasmCacheGet('translate', text, targetLang, false);
-          if (hit && hit.hit && hit.entry && hit.entry.translation && !isSameNormalizedText(hit.entry.translation, text)) {
-            cachedTr = hit.entry.translation;
-            cachedSrc = hit.entry.srcLang || cachedSrc;
+        } else if (preflight && preflight.cachedTranslation && preflight.cachedTranslation.translation) {
+          if (!isSameNormalizedText(preflight.cachedTranslation.translation, text)) {
+            cachedTr = preflight.cachedTranslation.translation;
+            cachedSrc = preflight.cachedTranslation.srcLang || cachedSrc;
           }
         }
         return {
@@ -1200,40 +1160,36 @@ async function handleTranslateFast(payload) {
         };
       }
     }
-    if (cacheEnabled) {
-      const hit = await wasmCacheGet('translate', text, targetLang, false);
-      if (hit && hit.hit && hit.entry && hit.entry.translation) {
-        return {
-          ok: true,
-          displayMode: isDictionaryFirst ? 'translate_fallback' : 'translate_first',
-          translation: hit.entry.translation,
-          srcLang: hit.entry.srcLang || '',
-          dictionary: hit.entry.dictionary || null,
-          provider: hit.entry.provider || 'Google Translate',
-          cached: true,
-          fuzzy: false,
-          fromTechDb: false,
-        };
-      }
+    if (preflight && preflight.cachedTranslation && preflight.cachedTranslation.translation) {
+      const ct = preflight.cachedTranslation;
+      return {
+        ok: true,
+        displayMode: isDictionaryFirst ? 'translate_fallback' : 'translate_first',
+        translation: ct.translation,
+        srcLang: ct.srcLang || '',
+        dictionary: ct.dictionary || null,
+        provider: ct.provider || 'Google Translate',
+        cached: true,
+        fuzzy: false,
+        fromTechDb: false,
+      };
     }
     return { ok: false, localMiss: true };
   }
 
   // Path A: Dictionary-first for selections matching "Max words for dictionary popup" (overlapping dict + translate in parallel!)
   if (isDictionaryFirst) {
-    const isLikelyIndonesian =
-      sourceLang === 'id' ? true : await detectLikelyIndonesian(text, payload);
+    const isLikelyIndonesian = preflightIndonesian;
 
-    // Check fast local SQLite first (0ms) so we don't even start a translation fetch on SQLite+idGloss hits
+    // Check fast local SQLite first (0ms) using precomputed queryKeys
     if (techDictionaryEnabled && isEligibleTechQuery(text)) {
-      const rawProviders = await getStoredDictionaryProviders(payload.dictionaryProviders);
       const ordered = resolveProviderOrder(rawProviders, {
         isLikelyIndonesian,
         techDictionaryEnabled,
         isEligibleForTech: true,
       });
       if (ordered[0] && ordered[0].id === 'tech_sqlite') {
-        const localHit = await lookupTechTerm(text).catch(() => null);
+        const localHit = await lookupTechTerm(text, preflight ? preflight.queryKeys : null).catch(() => null);
         if (localHit) {
           return {
             ok: true,
@@ -1252,17 +1208,17 @@ async function handleTranslateFast(payload) {
 
     // Overlap parallel dictionary race AND secondary translation simultaneously!
     const trAbort = new AbortController();
-    const trPromise = isOnline
-      ? (async () => {
-          if (cacheEnabled) {
-            const hit = await wasmCacheGet('translate', text, targetLang, false);
-            if (hit && hit.hit && hit.entry && hit.entry.translation) {
-              return { translation: hit.entry.translation, srcLang: hit.entry.srcLang || '', provider: hit.entry.provider || 'Google Translate', cached: true };
-            }
-          }
-          return translateOnlineChain(text, sourceLang, targetLang, trAbort.signal).catch(() => null);
-        })()
-      : Promise.resolve(null);
+    const cachedTrEntry = preflight && preflight.cachedTranslation;
+    const trPromise = cachedTrEntry && cachedTrEntry.translation
+      ? Promise.resolve({
+          translation: cachedTrEntry.translation,
+          srcLang: cachedTrEntry.srcLang || '',
+          provider: cachedTrEntry.provider || 'Google Translate',
+          cached: true,
+        })
+      : (isOnline
+          ? translateOnlineChain(text, sourceLang, targetLang, trAbort.signal).catch(() => null)
+          : Promise.resolve(null));
 
     const dictHit = await lookupDictionaryByPriority(text, {
       locale: targetLang,
@@ -1270,9 +1226,10 @@ async function handleTranslateFast(payload) {
       isSingleWord: wordsCount === 1,
       isLikelyIndonesian,
       techDictionaryEnabled,
-      providers: payload.dictionaryProviders,
+      providers: rawProviders,
       cacheEnabled,
       maxEntries,
+      preflight,
     }).catch(() => null);
 
     if (dictHit && dictHit.dictionary) {
@@ -1698,20 +1655,29 @@ chrome.runtime.onConnect.addListener((port) => {
     const localAiEnabled = payload.localAiEnabled !== false;
     const wordsCount = text.split(/\s+/).filter(Boolean).length;
     const maxDictWords = Math.max(1, Number(payload.dictionaryWordsAmount) || 1);
-    const cleanTerm = wordsCount === 1 ? (stripEdgePunctuation(text) || text.trim()) : text.trim();
-    const normTerm = cleanTerm.toLowerCase();
     const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
     const isShortForDict =
       mode === 'dictionary' || (payload.dictionaryLookupForSingleWord !== false && wordsCount <= maxDictWords);
 
-    const isLikelyIndonesian =
-      sourceLang === 'id' ? true : await detectLikelyIndonesian(text, payload);
+    const rawProviders = await getStoredDictionaryProviders(payload.dictionaryProviders);
+    const preflight = await runDictPreflight(text, targetLang, rawProviders, cacheEnabled);
     if (signal.aborted) return;
+
+    const isLikelyIndonesian =
+      sourceLang === 'id'
+        ? true
+        : (preflight ? Boolean(preflight.isLikelyIndonesian) : await detectLikelyIndonesian(text, payload));
+    if (signal.aborted) return;
+
+    const cleanTerm = (preflight && preflight.cleanTerm) || (wordsCount === 1 ? (stripEdgePunctuation(text) || text.trim()) : text.trim());
+    const normTerm = (preflight && preflight.normTerm) || cleanTerm.toLowerCase();
+    const providerStates = (preflight && preflight.providerStates) || {};
+    const queryKeys = (preflight && preflight.queryKeys) || null;
+    const cachedTranslation = preflight && preflight.cachedTranslation;
 
     const tasks = [];
 
     if (isShortForDict) {
-      const rawProviders = await getStoredDictionaryProviders(payload.dictionaryProviders);
       const ordered = resolveProviderOrder(rawProviders, {
         isLikelyIndonesian,
         techDictionaryEnabled,
@@ -1727,6 +1693,8 @@ chrome.runtime.onConnect.addListener((port) => {
         isLikelyIndonesian,
         cacheEnabled,
         maxEntries,
+        providerStates,
+        queryKeys,
       };
 
       ordered.forEach((provider, idx) => {
@@ -1758,19 +1726,16 @@ chrome.runtime.onConnect.addListener((port) => {
         priority: 900,
         kind: 'translation',
         run: async () => {
-          if (cacheEnabled) {
-            const hit = await wasmCacheGet('translate', text, targetLang, false);
-            if (hit && hit.hit && hit.entry && hit.entry.translation) {
-              return {
-                cached: true,
-                fromTechDb: false,
-                data: {
-                  translation: hit.entry.translation,
-                  srcLang: hit.entry.srcLang || '',
-                  provider: hit.entry.provider || 'Google Translate',
-                },
-              };
-            }
+          if (cachedTranslation && cachedTranslation.translation) {
+            return {
+              cached: true,
+              fromTechDb: false,
+              data: {
+                translation: cachedTranslation.translation,
+                srcLang: cachedTranslation.srcLang || '',
+                provider: cachedTranslation.provider || 'Google Translate',
+              },
+            };
           }
           if (!isOnline) {
             if (localAiEnabled) {
