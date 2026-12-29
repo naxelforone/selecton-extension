@@ -1392,7 +1392,7 @@ function initTechDictionaryManager() {
     function updateStatsUI(stats) {
         if (!stats) return;
         if (statsEl) {
-            statsEl.textContent = `Built-in: ${stats.builtinCount || 0} · Custom: ${stats.userCount || 0} · Total: ${stats.totalTerms || 0} (${stats.totalAliases || 0} aliases)`;
+            statsEl.textContent = `Built-in: ${stats.builtinCount || 0} · Custom: ${stats.userCount || 0} · Notes: ${stats.noteCount || 0} · Total: ${stats.totalTerms || 0} (${stats.totalAliases || 0} aliases)`;
         }
         if (catFilterEl && Array.isArray(stats.categories)) {
             const prev = catFilterEl.value;
@@ -1540,13 +1540,137 @@ function initTechDictionaryManager() {
         );
     }
 
+    const notesListEl = document.getElementById('techNotesList');
+
+    function renderNotes(notes) {
+        if (!notesListEl) return;
+        notesListEl.innerHTML = '';
+        if (!Array.isArray(notes) || notes.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'tech-dict-empty';
+            empty.textContent = 'No saved term notes yet. Click "+ Note" inside any popup to add one.';
+            notesListEl.appendChild(empty);
+            refreshSectionHeight();
+            return;
+        }
+
+        for (const item of notes) {
+            const row = document.createElement('div');
+            row.className = 'tech-dict-row';
+
+            const main = document.createElement('div');
+            main.className = 'tech-dict-row-main';
+
+            const title = document.createElement('div');
+            title.className = 'tech-dict-row-title';
+            const name = document.createElement('strong');
+            name.textContent = item.term;
+            title.appendChild(name);
+            main.appendChild(title);
+
+            const noteText = document.createElement('div');
+            noteText.className = 'tech-dict-row-def';
+            noteText.textContent = item.note;
+            main.appendChild(noteText);
+
+            const actions = document.createElement('div');
+            actions.className = 'tech-dict-row-actions';
+
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.textContent = 'Edit';
+            editBtn.addEventListener('click', () => {
+                if (main.querySelector('textarea')) return;
+                const ta = document.createElement('textarea');
+                ta.className = 'tech-note-edit-area';
+                ta.rows = 2;
+                ta.value = item.note;
+                noteText.style.display = 'none';
+                main.appendChild(ta);
+
+                const saveNoteBtn = document.createElement('button');
+                saveNoteBtn.type = 'button';
+                saveNoteBtn.textContent = 'Save';
+                saveNoteBtn.addEventListener('click', () => {
+                    chrome.runtime.sendMessage(
+                        { type: 'tech_note_upsert', payload: { id: item.id, term: item.term, note: ta.value.trim() } },
+                        (res) => {
+                            if (chrome.runtime.lastError || !res || !res.ok) {
+                                setStatus('Failed to update note.', true);
+                                return;
+                            }
+                            setStatus(`Updated note for "${item.term}".`);
+                            updateStatsUI(res.stats);
+                            loadNotes();
+                        }
+                    );
+                });
+
+                const cancelNoteBtn = document.createElement('button');
+                cancelNoteBtn.type = 'button';
+                cancelNoteBtn.textContent = 'Cancel';
+                cancelNoteBtn.addEventListener('click', () => loadNotes());
+
+                actions.innerHTML = '';
+                actions.appendChild(saveNoteBtn);
+                actions.appendChild(cancelNoteBtn);
+                ta.focus();
+                refreshSectionHeight();
+            });
+            actions.appendChild(editBtn);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.textContent = 'Delete';
+            delBtn.addEventListener('click', () => {
+                chrome.runtime.sendMessage(
+                    { type: 'tech_note_delete', payload: { id: item.id, term: item.term } },
+                    (res) => {
+                        if (chrome.runtime.lastError || !res || !res.ok) {
+                            setStatus('Failed to delete note.', true);
+                            return;
+                        }
+                        setStatus(`Deleted note for "${item.term}".`);
+                        updateStatsUI(res.stats);
+                        loadNotes();
+                    }
+                );
+            });
+            actions.appendChild(delBtn);
+
+            row.appendChild(main);
+            row.appendChild(actions);
+            notesListEl.appendChild(row);
+        }
+        refreshSectionHeight();
+    }
+
+    function loadNotes() {
+        if (!notesListEl) return;
+        chrome.runtime.sendMessage(
+            {
+                type: 'tech_note_list',
+                payload: { query: searchEl ? searchEl.value.trim() : '', limit: 200 },
+            },
+            (res) => {
+                if (chrome.runtime.lastError || !res || !res.ok) return;
+                updateStatsUI(res.stats);
+                renderNotes(res.notes || []);
+            }
+        );
+    }
+
     clearForm();
     loadTerms();
+    loadNotes();
 
     if (searchEl) {
         searchEl.addEventListener('input', () => {
             if (searchTimer) clearTimeout(searchTimer);
-            searchTimer = setTimeout(loadTerms, 180);
+            searchTimer = setTimeout(() => {
+                loadTerms();
+                loadNotes();
+            }, 180);
         });
     }
     if (catFilterEl) catFilterEl.addEventListener('change', loadTerms);
@@ -1636,6 +1760,7 @@ function initTechDictionaryManager() {
                         }
                         setStatus(`Imported ${res.importedCount || 0} terms (${mode}).`);
                         loadTerms();
+                        loadNotes();
                     }
                 );
             };
@@ -1667,6 +1792,7 @@ function initTechDictionaryManager() {
                 clearForm();
                 setStatus('Restored built-in SQLite technical dictionary.');
                 loadTerms();
+                loadNotes();
             });
         });
     }

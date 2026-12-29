@@ -36,12 +36,25 @@ CREATE TABLE aliases (
   alias_compact TEXT NOT NULL
 );
 
+CREATE TABLE notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  term TEXT UNIQUE NOT NULL,
+  term_norm TEXT NOT NULL,
+  term_compact TEXT NOT NULL,
+  note TEXT NOT NULL,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE INDEX idx_terms_norm ON terms(term_norm);
 CREATE INDEX idx_terms_compact ON terms(term_compact);
 CREATE INDEX idx_terms_category ON terms(category);
 CREATE INDEX idx_aliases_norm ON aliases(alias_norm);
 CREATE INDEX idx_aliases_compact ON aliases(alias_compact);
+CREATE INDEX idx_notes_norm ON notes(term_norm);
+CREATE INDEX idx_notes_compact ON notes(term_compact);
 ```
+
+> Personal **Term Notes** added inline from the popup (`+ Note` / `✎ Note`) are stored in the `notes` table inside the same SQLite database, so they stay safe across built-in updates and travel cleanly inside exported/imported `.sqlite` files.
 
 ### `is_user` Priority Semantics
 - `is_user = 0`: Built-in term seeded from `scripts/seed-data/*.json`. When a newer bundled `tech-dictionary.sqlite` ships, built-in rows are safely merged/updated.

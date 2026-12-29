@@ -598,3 +598,39 @@ assert.ok(collapseSrc.includes('Number(configs.maxTooltipButtonsToShow'),
   'collapse-button.js must coerce maxTooltipButtonsToShow with Number()');
 
 console.log(`✓ Rust/WASM dict parser, preflight, miss cache, unified button & priority order verified (${(wasmBytes.length / 1024).toFixed(2)} KB)`);
+
+// 11. Verify SQLite notes table round-trip, MyMemory pill hidden, and inline note UI guards
+const noteDb = new SQL.Database(fs.readFileSync(sqlitePath));
+const noteTableInfo = noteDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='notes';");
+assert.equal(noteTableInfo.length, 1, 'tech-dictionary.sqlite must contain notes table');
+const noteIdxRows = noteDb.exec("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='notes';")[0].values.map((r) => r[0]);
+assert.ok(noteIdxRows.includes('idx_notes_norm'), 'missing idx_notes_norm index');
+assert.ok(noteIdxRows.includes('idx_notes_compact'), 'missing idx_notes_compact index');
+
+noteDb.run(
+  "INSERT INTO notes (term, term_norm, term_compact, note, updated_at) VALUES ('brute force', 'brute force', 'bruteforce', 'Try rate limiting + Argon2id.', ?);",
+  [Date.now()]
+);
+const exportedWithNote = noteDb.export();
+noteDb.close();
+const reimportedNoteDb = new SQL.Database(exportedWithNote);
+const queriedNote = reimportedNoteDb.exec("SELECT note FROM notes WHERE term_norm = 'brute force';");
+assert.equal(queriedNote[0].values[0][0], 'Try rate limiting + Argon2id.');
+reimportedNoteDb.close();
+
+// Ensure MyMemory is hidden from streaming pills while kept silently inside translateOnlineChain
+assert.ok(!backgroundJs.includes('id:"mymemory"') && !backgroundJs.includes("id:'mymemory'"),
+  'background.js must NOT emit a visible mymemory streaming pill');
+assert.ok(backgroundJs.includes('mymemory.translated.net'),
+  'background.js should preserve MyMemory as silent fallback');
+
+// Ensure inline note UI & focus/keypress guards exist in content.js
+assert.ok(contentJs.includes('tech_note_upsert'), 'content.js must wire tech_note_upsert');
+assert.ok(contentJs.includes('selecton-note-box'), 'content.js must render selecton-note-box');
+assert.ok(contentJs.includes('selecton-note-editor'), 'content.js must render selecton-note-editor');
+assert.ok(contentJs.includes('closest(".selecton-entity")') || contentJs.includes("closest('.selecton-entity')"),
+  'content.js must guard focus/keypress inside .selecton-entity');
+assert.ok(indexCss.includes('selecton-note-box') && indexCss.includes('selecton-note-editor'),
+  'index.css must style inline note box and editor');
+
+console.log('✓ Hidden MyMemory pill, deduplicated Translate pill & inline SQLite term notes verified');

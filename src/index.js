@@ -250,6 +250,7 @@ function initMouseListeners() {
   document.addEventListener("mouseup", function (e) {
     if (!configs.enabled) return;
     if (isDraggingTooltip) return;
+    if (e.target && e.target.closest && e.target.closest('.selecton-entity')) return;
 
     /// Don't recreate tooltip when some text selected on page — and user clicked a button
     const activeEl = document.activeElement;
@@ -546,6 +547,8 @@ function initMouseListeners() {
   if (configs.hideOnKeypress)
     document.addEventListener("keydown", function (e) {
       if (tooltipIsShown == false) return;
+      if ((e.target && e.target.closest && e.target.closest('.selecton-entity'))
+        || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.selecton-entity'))) return;
       if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta'
         || e.code === 'ControlLeft' || e.code === 'ControlRight') return;
       if (e.shiftKey) return;

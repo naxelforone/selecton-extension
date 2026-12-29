@@ -334,6 +334,19 @@ select {
   -webkit-box-orient: vertical;
 }
 
+.tech-notes-list {
+  max-height: 180px;
+}
+
+.tech-note-edit-area {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
 .tech-dict-row-actions {
   display: flex;
   gap: 4px;

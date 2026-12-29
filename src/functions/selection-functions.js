@@ -535,8 +535,11 @@ function positionFromPoint(doc, x, y, favourPrecedingPosition) {
 
 function selectionChangeListener(e) {
     /// Handler when selection changed while tooltip is shown
-
     if (tooltipIsShown == true) {
+        const ae = document.activeElement;
+        if ((ae && ae.closest && ae.closest('.selecton-entity')) || document.querySelector('.selecton-note-editor')) {
+            return;
+        }
         selection = null;
         hideTooltip();
         hideDragHandles();

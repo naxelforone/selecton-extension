@@ -19,6 +19,10 @@ import {
   exportTechSqliteBytes,
   importTechSqliteBytes,
   resetTechDbToBuiltin,
+  lookupTermNote,
+  upsertTermNote,
+  deleteTermNote,
+  getTermNotes,
 } from '../background/tech-db.js';
 import {
   DEFAULT_DICTIONARY_PROVIDERS,
@@ -270,6 +274,28 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           sendResponse(res);
         })
         .catch((err) => sendResponse({ ok: false, error: err && err.message ? err.message : 'Reset failed' }));
+      return true;
+    }
+
+    case 'tech_note_upsert': {
+      upsertTermNote(request.payload || {})
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: err && err.message ? err.message : 'Save note failed' }));
+      return true;
+    }
+
+    case 'tech_note_delete': {
+      const target = request.payload ? (request.payload.id ?? request.payload.term) : undefined;
+      deleteTermNote(target)
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: err && err.message ? err.message : 'Delete note failed' }));
+      return true;
+    }
+
+    case 'tech_note_list': {
+      getTermNotes(request.payload || {})
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: err && err.message ? err.message : 'List notes failed' }));
       return true;
     }
 
@@ -1054,9 +1080,11 @@ async function handleDictionaryLookup(payload) {
       });
 
       if (found && found.dictionary) {
+        const note = await lookupTermNote(text, null, found.dictionary.word).catch(() => null);
         return {
           ok: true,
           dictionary: found.dictionary,
+          note,
           cached: Boolean(found.cached),
           fromTechDb: Boolean(found.fromTechDb),
         };
@@ -1068,12 +1096,14 @@ async function handleDictionaryLookup(payload) {
         try {
           const tr = await translateOnlineChain(text, 'auto', locale);
           if (tr && tr.translation && !isSameNormalizedText(tr.translation, text)) {
+            const note = await lookupTermNote(text).catch(() => null);
             return {
               ok: true,
               dictionary: null,
               translation: tr.translation,
               srcLang: tr.srcLang || '',
               provider: `${tr.provider} (fallback)`,
+              note,
               cached: false,
               fromTechDb: false,
             };
@@ -1094,6 +1124,20 @@ async function handleDictionaryLookup(payload) {
 }
 
 async function handleTranslateFast(payload) {
+  const res = await handleTranslateFastCore(payload);
+  if (res && res.ok && !res.localMiss) {
+    const text = String((payload && payload.text) || '').trim();
+    const altWord = res.dictionary && res.dictionary.word ? res.dictionary.word : null;
+    try {
+      res.note = await lookupTermNote(text, null, altWord);
+    } catch (_) {
+      res.note = null;
+    }
+  }
+  return res;
+}
+
+async function handleTranslateFastCore(payload) {
   const text = String(payload.text || '').trim();
   const sourceLang = payload.sourceLang || 'auto';
   const targetLang = cleanTargetLang(payload.targetLang || 'en');
@@ -1764,37 +1808,26 @@ chrome.runtime.onConnect.addListener((port) => {
         },
       });
     } else {
-      // Long-phrase Translate fan-out: race/compare Google, MyMemory, SQLite (<=4 words), and Local AI simultaneously
+      // Long-phrase Translate fan-out: unified Translate pill (MyMemory stays silent fallback inside translateOnlineChain), SQLite (<=4 words), and Local AI
       tasks.push({
-        id: 'google_tr',
-        label: 'Google',
+        id: 'translate',
+        label: 'Translate',
         priority: 0,
         kind: 'translation',
         run: async () => {
-          if (cacheEnabled) {
-            const hit = await wasmCacheGet('translate', text, targetLang, false);
-            if (hit && hit.hit && hit.entry && hit.entry.translation) {
-              return {
-                cached: true,
-                fromTechDb: false,
-                data: {
-                  translation: hit.entry.translation,
-                  srcLang: hit.entry.srcLang || '',
-                  provider: hit.entry.provider || 'Google Translate',
-                },
-              };
-            }
+          if (cachedTranslation && cachedTranslation.translation) {
+            return {
+              cached: true,
+              fromTechDb: false,
+              data: {
+                translation: cachedTranslation.translation,
+                srcLang: cachedTranslation.srcLang || '',
+                provider: cachedTranslation.provider || 'Google Translate',
+              },
+            };
           }
           if (!isOnline) return null;
-          let tr = null;
-          try {
-            tr = await translateViaClients5(text, sourceLang, targetLang, 3000, signal);
-          } catch (_) {}
-          if (!tr && !signal.aborted) {
-            try {
-              tr = await translateViaGtx(text, sourceLang, targetLang, 2400, signal);
-            } catch (_) {}
-          }
+          const tr = await translateOnlineChain(text, sourceLang, targetLang, signal).catch(() => null);
           if (!tr || !tr.translation) return null;
           if (cacheEnabled) {
             wasmCachePut(
@@ -1814,28 +1847,14 @@ chrome.runtime.onConnect.addListener((port) => {
         },
       });
 
-      if (isOnline) {
-        tasks.push({
-          id: 'mymemory',
-          label: 'MyMemory',
-          priority: 1,
-          kind: 'translation',
-          run: async () => {
-            const tr = await translateViaMyMemory(text, sourceLang, targetLang, 3400, signal).catch(() => null);
-            if (!tr || !tr.translation) return null;
-            return { cached: false, fromTechDb: false, data: tr };
-          },
-        });
-      }
-
       if (techDictionaryEnabled && isEligibleTechQuery(text)) {
         tasks.push({
           id: 'tech_sqlite',
           label: 'Tech DB',
-          priority: 2,
+          priority: 1,
           kind: 'dictionary',
           run: async () => {
-            const techDict = await lookupTechTerm(text).catch(() => null);
+            const techDict = await lookupTechTerm(text, queryKeys).catch(() => null);
             if (!techDict) return null;
             return { cached: false, fromTechDb: true, data: techDict };
           },
@@ -1846,7 +1865,7 @@ chrome.runtime.onConnect.addListener((port) => {
         tasks.push({
           id: 'local_ai',
           label: 'Local AI',
-          priority: 3,
+          priority: 2,
           kind: 'translation',
           run: async () => {
             const ai = await translateViaLocalAi(text, sourceLang, targetLang, payload).catch(() => null);
@@ -1856,6 +1875,13 @@ chrome.runtime.onConnect.addListener((port) => {
         });
       }
     }
+
+    // Stream any saved personal note from SQLite immediately (non-blocking)
+    lookupTermNote(text, queryKeys).then((note) => {
+      if (note && !signal.aborted && !disconnected) {
+        safePost({ type: 'note', note });
+      }
+    }).catch(() => {});
 
     safePost({
       type: 'meta',

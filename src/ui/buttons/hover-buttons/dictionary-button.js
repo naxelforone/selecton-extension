@@ -180,6 +180,22 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId, str
                 container.textContent = fallbackDef;
             }
 
+            if (typeof attachInlineNoteUI === 'function') {
+                attachInlineNoteUI({
+                    panel: definitionPanel,
+                    headerActions: actions,
+                    container,
+                    term: text,
+                    currentNote: res.note || null,
+                    onNoteUpdated: (nextNote) => {
+                        res.note = nextNote;
+                        if (definitionPanel._seedInitialResult) {
+                            definitionPanel._seedInitialResult({ ok: true, note: nextNote });
+                        }
+                    },
+                });
+            }
+
             definitionPanel.appendChild(header);
             definitionPanel.appendChild(container);
 
