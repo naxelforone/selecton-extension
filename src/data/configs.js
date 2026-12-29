@@ -90,6 +90,14 @@ const configs = {
     "translationCacheMaxEntries": 2000,
     "dictionaryLookupForSingleWord": true,
     "techDictionaryEnabled": true,
+    "dictionaryProviders": [
+        { "id": "tech_sqlite", "name": "Technical Dictionary (SQLite)", "type": "builtin", "enabled": true },
+        { "id": "oxford", "name": "Oxford Languages", "type": "builtin", "enabled": true },
+        { "id": "kbbi", "name": "KBBI (Wiktionary ID)", "type": "builtin", "enabled": true },
+        { "id": "free_dict", "name": "Free Dictionary API", "type": "builtin", "enabled": true },
+        { "id": "wiktionary", "name": "Wiktionary (EN)", "type": "builtin", "enabled": true },
+        { "id": "wikipedia", "name": "Wikipedia", "type": "builtin", "enabled": true }
+    ],
     "bidirectionalUnitConversion": true,
     "localAiEnabled": true,
     "localAiProvider": "auto",

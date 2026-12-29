@@ -8,122 +8,199 @@
 
 <body>
     <form>
-        <!-- <input id="searchOptionsField" style="width: 100%" type="text" placeholder="Search options..."> -->
         <h4 id='allChangesSavedAutomaticallyHeader'></h4>
 
         <div class='option'> <label><input type="checkbox" id="enabled"> </label></div>
         <div id='all-options-container'>
             <div class='option'> <label><input type="text" id="excludedDomains"> </label></div>
             <div class='option'> <label><input type="checkbox" id="showUpdateNotification"></label></div>
-            <!-- <div class='option'> <label><input type="checkbox" id="applyConfigsImmediately"></label></div> -->
 
-            <!-- <br /> -->
+            <!-- 1. Dictionary & Providers -->
+            <h3 class='collapsible-header' id='dictionaryHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
+            <div class='collapsible-content' id='dictionarySection'>
+                <div class='option'> <label><input type="checkbox" id="showDictionaryButton"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="dictionaryLookupForSingleWord"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="techDictionaryEnabled"> </label></div>
+                <h4 id='dictionaryButtonRemark' style='margin: 2px 4px 6px'>Looks up definitions from your configured dictionary providers (with Translate as fallback)</h4>
+                <div class='option'> <label><input type="number" min='1' max='5' step='1' id="dictionaryButtonWordsAmount"></label></div>
+                <div class='option'> <label><input type="number" min='50' max='1200' step='50' id="dictionaryButtonResponseCharsAmount"></label></div>
 
-            <!-- Appearance -->
-            <h3 class='collapsible-header' id='appearanceHeader'><img class="header-icon" src="./icons/palette.svg"></img></h3>
-            <div class='collapsible-content'>
-                <div class='option'><label><select id="buttonsStyle">
-                            <option value="onlylabel">Only label</option>
-                            <option value="onlyicon">Only icon</option>
-                            <option value="iconlabel">Icon and label</option>
-                        </select>
-                    </label>
-                </div>
-                <div class='option'> <label><input type="checkbox" id="showButtonLabelOnHover"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="invertColorOnDarkWebsite"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="showButtonBorders"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="showTooltipArrow"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="showInfoPanel"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="verticalLayoutTooltip"> </label></div>
                 <hr />
-                <div class='option'> <label><input type="checkbox" id="useCustomStyle"></label></div>
-                <div id='customStylesSection'>
-                    <div class='option'> <label><input type="color" id="tooltipBackground"></label></div>
-                    <div class='option'> <label><input type="color" id="tooltipInvertedBackground"></label></div>
-                    <div class='option'> <label><input type="number" min='1.0' max='50.0' step='0.5' id="fontSize"></label></div>
-                    <div class='option'> <label><input type="number" min='0' max='50' step='1' id="borderRadius"></label>
+                <div class='settings-subhead' id='dictionaryProvidersHeader'>Dictionary providers &amp; priority (top = highest)</div>
+                <div id='dictionaryProvidersContainer' class='dict-provider-list'></div>
+
+                <div class='dict-provider-add' id='dictProviderAddBox'>
+                    <div class='settings-subhead' id='addDictionaryProviderHeader'>Add new provider</div>
+                    <div class='dict-provider-grid'>
+                        <label>Preset
+                            <select id='dictProviderPreset'>
+                                <option value='custom_json'>Custom JSON endpoint</option>
+                                <option value='freedictionaryapi'>FreeDictionaryAPI.com (no key)</option>
+                                <option value='oxford_official'>Oxford Dictionaries API v2 (key)</option>
+                                <option value='merriam_webster'>Merriam-Webster Collegiate (key)</option>
+                                <option value='api_ninjas'>API Ninjas Dictionary (key)</option>
+                            </select>
+                        </label>
+                        <label>Name *
+                            <input type='text' id='dictProviderName' placeholder='e.g. Oxford Official' />
+                        </label>
                     </div>
-                    <div class='option'> <label><input type="number" min='0.05' max='1.0' step='0.05' id="tooltipOpacity"></label></div>
-                    <div class='option'> <label><input type="checkbox" id="fullOpacityOnHover"></label></div>
-                    <div class='option'> <label><input type="checkbox" id="addTooltipShadow"></label></div>
-                    <div class='option'> <label><input type="number" min='0.05' max='1.0' step='0.05' id="shadowOpacity"></label></div>
+                    <label class='dict-provider-full'>URL template * (use <code>%s</code> for word, optional <code>%k</code> for API key)
+                        <input type='text' id='dictProviderUrl' placeholder='https://api.example.com/define?word=%s' />
+                    </label>
+                    <div class='dict-provider-grid'>
+                        <label>App ID (Oxford only)
+                            <input type='text' id='dictProviderAppId' placeholder='Optional app_id header' />
+                        </label>
+                        <label>API Key (optional)
+                            <input type='text' id='dictProviderApiKey' placeholder='Optional API key / Bearer token' />
+                        </label>
+                        <label>JSON Path (optional)
+                            <input type='text' id='dictProviderJsonPath' placeholder='e.g. data.definition' />
+                        </label>
+                    </div>
+                    <div class='dict-provider-btn-row'>
+                        <button type='button' id='addDictProviderBtn'>Add Provider</button>
+                        <button type='button' id='resetDictProvidersBtn'>Reset Default Order</button>
+                    </div>
+                    <div id='dictProvidersStatus' class='tech-dict-status'></div>
                 </div>
             </div>
 
-            <!-- Text selection -->
-            <h3 class='collapsible-header' id='selectionHeader'><img class="header-icon" src="./icons/select-end.svg"></img></h3>
+            <!-- 2. Technical Dictionary (SQLite) -->
+            <h3 class='collapsible-header' id='techDictionaryHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
+            <div class='collapsible-content' id='techDictionarySection'>
+                <h4 id='techDictionaryDescription' style='margin: 0px 4px 8px; color: grey;'>Editable offline SQLite 3 database covering computers, programming, security, physics, and AI. Online dictionaries (Oxford Languages, KBBI, Free Dictionary, Wiktionary, Wikipedia) act as automatic fallbacks.</h4>
+
+                <div class='tech-dict-stats-bar'>
+                    <span id='techDictStatsText'>Built-in: — · Custom: — · Total: —</span>
+                </div>
+
+                <div class='tech-dict-controls'>
+                    <input type='text' id='techDictSearch' placeholder='Search term, alias, definition, or Indonesian gloss...' />
+                    <select id='techDictCategoryFilter'>
+                        <option value=''>All categories</option>
+                    </select>
+                    <label class='tech-dict-inline-check'>
+                        <input type='checkbox' id='techDictOnlyUser' /> Custom only
+                    </label>
+                </div>
+
+                <div id='techDictList' class='tech-dict-list'></div>
+
+                <div id='techDictEditor' class='tech-dict-editor'>
+                    <div class='tech-dict-editor-title' id='techDictEditorTitle'>Add / Edit Term</div>
+                    <input type='hidden' id='techDictEditId' value='' />
+                    <div class='tech-dict-grid'>
+                        <label>Term *
+                            <input type='text' id='techDictTerm' placeholder='e.g. ring buffer' />
+                        </label>
+                        <label>Aliases (comma-separated)
+                            <input type='text' id='techDictAliases' placeholder='e.g. circular buffer, fifo ring' />
+                        </label>
+                        <label>Category
+                            <input type='text' id='techDictCategory' list='techDictCategoryList' placeholder='Computers' />
+                            <datalist id='techDictCategoryList'>
+                                <option value='Computers'></option>
+                                <option value='Programming'></option>
+                                <option value='Security'></option>
+                                <option value='Physics'></option>
+                                <option value='Tech & AI'></option>
+                                <option value='Custom'></option>
+                            </datalist>
+                        </label>
+                        <label>Part of speech
+                            <input type='text' id='techDictPos' placeholder='noun' />
+                        </label>
+                        <label>Indonesian gloss (id)
+                            <input type='text' id='techDictIdGloss' placeholder='e.g. penyangga melingkar' />
+                        </label>
+                        <label>Synonyms (comma-separated)
+                            <input type='text' id='techDictSynonyms' placeholder='e.g. circular queue' />
+                        </label>
+                    </div>
+                    <label class='tech-dict-full'>Definition *
+                        <textarea id='techDictDefinition' rows='2' placeholder='Clear concise technical definition...'></textarea>
+                    </label>
+                    <label class='tech-dict-full'>Example
+                        <input type='text' id='techDictExample' placeholder='Short usage example...' />
+                    </label>
+                    <div class='tech-dict-btn-row'>
+                        <button type='button' id='techDictSaveBtn'>Save Term</button>
+                        <button type='button' id='techDictClearFormBtn'>Clear</button>
+                    </div>
+                </div>
+
+                <hr />
+
+                <div class='tech-dict-io-row'>
+                    <button type='button' id='techDictExportBtn'>Export .sqlite</button>
+                    <select id='techDictImportMode'>
+                        <option value='merge'>Import mode: Merge</option>
+                        <option value='replace'>Import mode: Replace</option>
+                    </select>
+                    <input type='file' id='techDictImportFile' accept='.sqlite,.db,.sqlite3' />
+                    <button type='button' id='techDictImportBtn' disabled='true'>Import .sqlite</button>
+                    <button type='button' id='techDictResetBtn'>Reset to Built-in</button>
+                </div>
+                <div id='techDictStatus' class='tech-dict-status'></div>
+            </div>
+
+            <!-- 3. Translation & Local AI -->
+            <h3 class='collapsible-header' id='translationHeader'><img class="header-icon" src="./icons/split-screen.svg"></img></h3>
             <div class='collapsible-content'>
-                <div class='option'> <label><input type="checkbox" id="removeSelectionOnActionButtonClick"></label>
-                </div> 
-                <div class='option'> <label><input type="checkbox" id="addDragHandles"></label></div>
-                <div class='option'><label><select id="dragHandleStyle">
-                            <option value="circle">Circle</option>
-                            <option value="triangle">Triangle</option>
-                            <option value="square">Square</option>
-                            <option value="rhombus">Rhombus</option>
+                <div class='option'> <label><input type="text" id="languageToTranslate"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="showTranslateButton"> </label></div>
+                <div class='option'><label><select id="preferredTranslateService">
+                            <option value="google">Google Translate</option>
+                            <option value="deepl">DeepL</option>
+                            <option value="bing">Bing Translate</option>
+                            <option value="yandex">Yandex Translate</option>
                         </select>
                     </label>
                 </div>
+                <div class='option'> <label><input type="checkbox" id="hideTranslateButtonForUserLanguage"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="showTranslateIfLanguageUnknown"> </label></div>
+
                 <hr />
-                <div class='option'> <label><input type="checkbox" id="snapSelectionToWord"></label></div>
-                <div class='option'> <label><input type="checkbox" id="disableWordSnappingOnCtrlKey"></label></div>
-                <div class='option'> <label><input type="checkbox" id="disableWordSnapForCode"></label></div>
-                <!-- <div class='option'> <label><input type="checkbox" id="dontSnapTextfieldSelection"></label></div> -->
-                <div class='option'> <label><input type="text" id="wordSnappingBlacklist"> </label></div>
+                <div class='settings-subhead'>Live Popup &amp; Shortcuts</div>
+                <div class='option'> <label><input type="checkbox" id="liveTranslation"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="tabKeyAutoTranslate"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="displayTranslateImmediately"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="prefetchTranslation"> </label></div>
+                <div class='option'> <label><input type="number" min='0' max='2000' step='20' id="delayToRevealTranslateTooltip"></label></div>
+
                 <hr />
-                <div class='option'> <label><input type="checkbox" id="changeTextSelectionColor"></label></div>
-                <div class='option'> <label><input type="color" id="textSelectionBackground"></label></div>
-                <div class='option'> <label><input type="color" id="textSelectionColor"></label></div>
-                <div class='option'> <label><input type="number" min="0.0" max='1.0' step='0.1' id="textSelectionBackgroundOpacity"></label></div>
-                <div class='option'> <label><input type="checkbox" id="shouldOverrideWebsiteSelectionColor"></label>
+                <div class='settings-subhead'>Offline Cache (Rust/WASM)</div>
+                <div class='option'> <label><input type="checkbox" id="translationCacheEnabled"> </label></div>
+                <div class='option' style='display:flex;align-items:center;gap:8px;margin-left:18px;'>
+                    <span id='translationCacheStats' style='color:grey;font-size:12px;'>Cache: —</span>
+                    <button type='button' id='clearTranslationCacheBtn' style='width:auto;padding:2px 8px;'>Clear Cache</button>
+                </div>
+
+                <hr />
+                <div class='settings-subhead'>Local AI Fallback (Offline / Slow Network)</div>
+                <h4 style='margin: 0px 4px 6px; color: grey;'>Accelerates translation when offline or on slow networks using Browser Built-in AI, local Ollama/OpenAI-compatible LLMs, and Rust/WASM stemmed cache.</h4>
+                <div class='option'> <label><input type="checkbox" id="localAiEnabled"> </label></div>
+                <div class='option'><label><select id="localAiProvider">
+                            <option value="auto">Auto (Browser AI → Ollama → Cache)</option>
+                            <option value="browser">Browser Built-in AI</option>
+                            <option value="ollama">Local LLM (Ollama / OpenAI-compat)</option>
+                            <option value="off">Offline Cache Only</option>
+                        </select>
+                    </label>
+                </div>
+                <div class='option'> <label><input type="text" id="localAiEndpoint" style='width:100%;max-width:none;box-sizing:border-box;'> </label></div>
+                <div class='option'> <label><input type="text" id="localAiModel" style='width:100%;max-width:none;box-sizing:border-box;'> </label></div>
+                <div class='option'> <label><input type="number" min='400' max='10000' step='100' id="localAiFallbackTimeoutMs"></label></div>
+                <div class='option' style='display:flex;align-items:center;gap:8px;margin-top:6px;'>
+                    <button type='button' id='testLocalAiBtn' style='width:auto;padding:4px 10px;'>Test Local AI Connection</button>
+                    <span id='testLocalAiStatus' style='font-size:12px;color:grey;'></span>
                 </div>
             </div>
 
-            <!-- Behavior -->
-            <h3 class='collapsible-header' id='behaviorHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
-            <div class='collapsible-content'>
-                <div class='option'><label><select id="tooltipRevealEffect">
-                            <option value="noTooltipEffect">No effect</option>
-                            <option value="moveUpTooltipEffect">Move up</option>
-                            <option value="moveDownTooltipEffect">Move down</option>
-                            <option value="scaleUpTooltipEffect">Scale up</option>
-                            <option value="scaleUpFromBottomTooltipEffect">Scale up from bottom</option>
-                        </select>
-                    </label>
-                </div>
-                <div class='option'> <label><input type="number" min='100' max='600' step='50' id="animationDuration"></label></div>
-                <!-- <div class='option'> <label><input type="checkbox" id="hideOnScroll"></label></div> -->
-                <div class='option'><label><select id="tooltipPosition">
-                            <option value="selectionCenter">Center of selection</option>
-                            <option value="overCursor">Over cursor</option>
-                        </select>
-                    </label>
-                </div>
-                <hr />
-                <div class='option'> <label><input type="checkbox" id="hideTooltipOnActionButtonClick"></label></div>
-                <div class='option'> <label><input type="checkbox" id="hideOnKeypress"></label></div>
-                <div class='option'> <label><input type="checkbox" id="hideTooltipOnContextMenuOpen"></label></div>
-                <div class='option'> <label><input type="checkbox" id="hideTooltipWhenCursorMovesAway"></label></div>
-                <!-- <div class='option'> <label><input type="checkbox" id="middleClickHidesTooltip"></label></div> -->
-                <!-- <div class='option'> <label><input type="checkbox" id="leftClickBackgroundTab"></label></div> -->
-                <div class='option'> <label><input type="checkbox" id="draggableTooltip"></label></div>
-                <div class='option'> <label><input type="checkbox" id="recreateTooltipAfterScroll"></label></div>
-                <div class='option'> <label><input type="checkbox" id="floatingOffscreenTooltip"></label></div>
-                <!-- <div class='option'> <label><input type="checkbox" id="shiftTooltipWhenWebsiteHasOwn"></label></div> -->
-                <hr />
-                <div class='option'> <label><input type="number" min='50' step='50' id="delayToRevealHoverPanels"></label></div>
-                <div class='option'> <label><input type="checkbox" id="showDotForHoverButtons"></label></div>
-                <!-- <div class='option'> <label><input type="checkbox" id="reverseTooltipButtonsOrder"> </label></div> -->
-                <div class='option'> <label><input type="checkbox" id="showStatsOnCopyButtonHover"> </label></div>
-                <hr />
-                <div class='option'> <label><input type="checkbox" id="collapseButtons"> </label></div>
-                <div class='option'> <label><input type="number" min='2' max='8' id="maxTooltipButtonsToShow"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="correctTooltipPositionByMoreButtonWidth"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="collapseAsSecondPanel"> </label></div>
-            </div>
-
-            <!-- Buttons -->
-            <h3 class='collapsible-header' id='actionButtonsHeader'><img class="header-icon" src="./icons/split-screen.svg"></img></h3>
+            <!-- 4. Search & Custom Engines -->
+            <h3 class='collapsible-header' id='searchHeader'><img class="header-icon" src="./icons/search.svg"></img></h3>
             <div class='collapsible-content'>
                 <div class='option'><label><select id="preferredSearchEngine">
                             <option value="google">Google</option>
@@ -137,84 +214,41 @@
                     </label>
                 </div>
                 <div class='option'> <label><input type="text" id="customSearchUrl"> </label></div>
-                <div class='option'> <label><input type="text" id="languageToTranslate"> </label></div>
 
                 <hr />
-                <div class='option'> <label><input type="checkbox" id="showTranslateButton"> </label></div>
-                <div class='option'><label><select id="preferredTranslateService">
-                            <option value="google">Google Translate</option>
-                            <option value="deepl">DeepL</option>
-                            <option value="bing">Bing Translate</option>
-                            <option value="yandex">Yandex Translate</option>
+                <h4 id='customSearchTooltipHint'>Gets revealed on hovering over the 'Search' button</h4>
+                <div class='option'><label><select id="customSearchOptionsDisplay">
+                            <option value="hoverCustomSearchStyle">Show on search button hover</option>
+                            <option value="panelCustomSearchStyle">Show in main panel</option>
                         </select>
                     </label>
                 </div>
-                <div class='option'> <label><input type="checkbox" id="hideTranslateButtonForUserLanguage"> </label>
+
+                <div id="hoverSearchPanelOptions">
+                    <div class='option'> <label><input type="checkbox" id="secondaryTooltipEnabled"></label></div>
+                    <div class='option'> <label><input type="number" min='0' max='50' step='1' id="secondaryTooltipIconSize"></label></div>
+                    <div class='option'><label><select id="secondaryTooltipLayout">
+                                <option value="verticalLayout">Vertical</option>
+                                <option value="horizontalLayout">Horizontal</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class='option'> <label><input type="number" min='1' max='10' step='1' id="maxIconsInRow"></label></div>
                 </div>
-                <div class='option'> <label><input type="checkbox" id="showTranslateIfLanguageUnknown"> </label>
-                </div>
-                <div class='option'> <label><input type="checkbox" id="liveTranslation"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="tabKeyAutoTranslate"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="displayTranslateImmediately"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="prefetchTranslation"> </label></div>
-                <div class='option'> <label><input type="number" min='0' max='2000' step='20' id="delayToRevealTranslateTooltip"></label></div>
-                <div class='option'> <label><input type="checkbox" id="dictionaryLookupForSingleWord"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="translationCacheEnabled"> </label></div>
-                <div class='option' style='display:flex;align-items:center;gap:8px;margin-left:18px;'>
-                    <span id='translationCacheStats' style='color:grey;font-size:12px;'>Cache: —</span>
-                    <button type='button' id='clearTranslationCacheBtn' style='width:auto;padding:2px 8px;'>Clear Cache</button>
-                </div>
+
                 <hr />
-                <div class='option'> <label><input type="checkbox" id="showDictionaryButton"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="techDictionaryEnabled"> </label></div>
-                <h4 id='dictionaryButtonRemark' style='margin: 0px 4px 6px'>Searches for definition in Wikipedia on hover</h4>
-                <div class='option'> <label><input type="number" min='1' max='3' step='1' id="dictionaryButtonWordsAmount"></label></div>
-                <div class='option'> <label><input type="number" min='50' max='1200' step='50' id="dictionaryButtonResponseCharsAmount"></label></div>
-                <hr />
-                <div class='option'> <label><input type="checkbox" id="showEmailButton"> </label></div>
-                <div class='option'><label><select id="preferredNewEmailMethod">
-                            <option value="mailto">Desktop email client</option>
-                            <option value="gmail">Gmail</option>
-                            <option value="yahoo">Yahoo</option>
-                            <option value="outlook">Outlook</option>
-                        </select>
-                    </label>
-                </div>
-                <!-- <hr /> -->
-                <div class='option'> <label><input type="checkbox" id="showOnMapButtonEnabled"> </label></div>
-                <div class='option'><label><select id="preferredMapsService">
-                            <option value="google">Google Maps</option>
-                            <option value="waze">Waze</option>
-                            <option value="mapquest">Mapquest</option>
-                            <option value="yandexmaps">Яндекс.Карты</option>
-                            <option value="2gisRU">2GIS (ru)</option>
-                            <option value="2gisUA">2GIS (ua)</option>
-                        </select>
-                    </label>
-                </div>
-                <!-- <hr /> -->
-                <div class='option'> <label><input type="checkbox" id="addOpenLinks"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="addPhoneButton"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="addColorPreviewButton"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="addCalendarButton"> </label></div>
-                <hr />
-                <div class='option'> <label><input type="checkbox" id="addButtonToCopyLinkToText"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="addExtendSelectionButton"> </label></div>
-                <div class='option'> <label><input type="checkbox" id="addQuoteButton"> </label></div>
-                <h4 id='quoteButtonRemark' style='margin: 0px 4px 6px'>Shows up when there is compatible text field detected on page</h4>
+                <h4 id='customSearchButtonsHeader'>Search engines:</h4>
+                <div id='customSearchButtonsContainer'></div>
+                <br />
             </div>
 
-
-            <!-- Convertion -->
+            <!-- 5. Conversion -->
             <h3 class='collapsible-header' id='convertionHeader'><img class="header-icon" src="./icons/sync.svg"></img></h3>
             <div class='collapsible-content'>
                 <div class='option'> <label><input type="checkbox" id="convertCurrencies"> </label></div>
                 <div class='option'> <label><input type="checkbox" id="preferCurrencySymbol"> </label></div>
                 <div class='option'> <label><input type="number" min="7" max='359' step='1' id="updateRatesEveryDays" title="min: 7"></label></div>
-                <div class='option'><label><select id="convertToCurrencyDropdown">
-                        </select>
-                    </label>
-                </div>
+                <div class='option'><label><select id="convertToCurrencyDropdown"></select></label></div>
                 <div class='option'><label><select id="convertToCurrencySecondaryDropdown">
                             <option value="">—</option>
                         </select>
@@ -241,168 +275,155 @@
                 <div class='option'> <label><input type="checkbox" id="performSimpleMathOperations"> </label></div>
             </div>
 
-
-            <!-- Custom search tooltip -->
-            <h3 class='collapsible-header' id='customSearchTooltip'><img class="header-icon" src="./icons/search.svg"></img></h3>
+            <!-- 6. Contextual Action Buttons -->
+            <h3 class='collapsible-header' id='actionButtonsHeader'><img class="header-icon" src="./icons/split-screen.svg"></img></h3>
             <div class='collapsible-content'>
-                <h4 id='customSearchTooltipHint'>Gets revealed on
-                    hovering over the 'Search' button
-                </h4>
-
-                <div class='option'><label><select id="customSearchOptionsDisplay">
-                            <option value="hoverCustomSearchStyle">Show on search button hover</option>
-                            <option value="panelCustomSearchStyle">Show in main panel</option>
+                <div class='option'> <label><input type="checkbox" id="showEmailButton"> </label></div>
+                <div class='option'><label><select id="preferredNewEmailMethod">
+                            <option value="mailto">Desktop email client</option>
+                            <option value="gmail">Gmail</option>
+                            <option value="yahoo">Yahoo</option>
+                            <option value="outlook">Outlook</option>
                         </select>
                     </label>
                 </div>
-
-                <div id="hoverSearchPanelOptions">
-                    <div class='option'> <label><input type="checkbox" id="secondaryTooltipEnabled"></label></div>
-                    <div class='option'> <label><input type="number" min='0' max='50' step='1' id="secondaryTooltipIconSize"></label></div>
-                    <div class='option'><label><select id="secondaryTooltipLayout">
-                                <option value="verticalLayout">Vertical</option>
-                                <option value="horizontalLayout">Horizontal</option>
-                            </select>
-                        </label>
-                    </div>
-                    <!-- <div class='option'> <label><input type="checkbox" id="showSecondaryTooltipTitleOnHover"></label>
-                    </div> -->
-                    <div class='option'> <label><input type="number" min='1' max='10' step='1' id="maxIconsInRow"></label>
-                    </div>
+                <div class='option'> <label><input type="checkbox" id="showOnMapButtonEnabled"> </label></div>
+                <div class='option'><label><select id="preferredMapsService">
+                            <option value="google">Google Maps</option>
+                            <option value="waze">Waze</option>
+                            <option value="mapquest">Mapquest</option>
+                            <option value="yandexmaps">Яндекс.Карты</option>
+                            <option value="2gisRU">2GIS (ru)</option>
+                            <option value="2gisUA">2GIS (ua)</option>
+                        </select>
+                    </label>
                 </div>
-
-                <br />
+                <div class='option'> <label><input type="checkbox" id="addOpenLinks"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addPhoneButton"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addColorPreviewButton"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addCalendarButton"> </label></div>
                 <hr />
-                <h4 id='customSearchButtonsHeader'>Search engines:</h4>
-                <div id='customSearchButtonsContainer'></div>
-                <br />
-            </div>
-        </div>
-
-        <!-- Text fields -->
-        <h3 class='collapsible-header' id='textFieldsHeader'><img class="header-icon" src="./icons/text-field.svg"></img></h3>
-        <div class='collapsible-content'>
-            <div class='option'> <label><input type="checkbox" id="addActionButtonsForTextFields"> </label></div>
-            <div class='option'> <label><input type="checkbox" id="addFontFormatButtons"> </label></div>
-            <div class='option'> <label><input type="checkbox" id="addPasteButton"> </label></div>
-            <div class='option'> <label><input type="checkbox" id="addPasteOnlyEmptyField"> </label></div>
-            <div class='option'> <label><input type="checkbox" id="addClearButton"> </label></div>
-        </div>
-
-
-        <!-- Highlight / Marker -->
-        <h3 class='collapsible-header' id='highlightHeader'><img class="header-icon" src="./icons/highlighter.svg"></img></h3>
-        <div class='collapsible-content'>
-            <!-- <h4 id='markerHintHeader'></h4> -->
-            <div class='option'> <label><input type="checkbox" id="addMarkerButton"> </label></div>
-            <div class='option'> <label><input type="number" min='1' max='100' step='1' id="maxMarkerPagesToStore"></label></div>
-            <h4 id='recentMarkersLabel'>Recent highlights</h4>
-            <div id='website-markers-list'></div>
-        </div>
-
-
-        <!-- Local AI (Offline / Slow Network) -->
-        <h3 class='collapsible-header' id='localAiHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
-        <div class='collapsible-content'>
-            <h4 style='margin: 0px 4px 6px; color: grey;'>Accelerates translation when offline or on slow networks using Browser Built-in AI, local Ollama/OpenAI-compatible LLMs, and Rust/WASM stemmed cache.</h4>
-            <div class='option'> <label><input type="checkbox" id="localAiEnabled"> </label></div>
-            <div class='option'><label><select id="localAiProvider">
-                        <option value="auto">Auto (Browser AI → Ollama → Cache)</option>
-                        <option value="browser">Browser Built-in AI</option>
-                        <option value="ollama">Local LLM (Ollama / OpenAI-compat)</option>
-                        <option value="off">Offline Cache Only</option>
-                    </select>
-                </label>
-            </div>
-            <div class='option'> <label><input type="text" id="localAiEndpoint" style='width:100%;box-sizing:border-box;'> </label></div>
-            <div class='option'> <label><input type="text" id="localAiModel" style='width:100%;box-sizing:border-box;'> </label></div>
-            <div class='option'> <label><input type="number" min='400' max='10000' step='100' id="localAiFallbackTimeoutMs"></label></div>
-            <div class='option' style='display:flex;align-items:center;gap:8px;margin-top:6px;'>
-                <button type='button' id='testLocalAiBtn' style='width:auto;padding:4px 10px;'>Test Local AI Connection</button>
-                <span id='testLocalAiStatus' style='font-size:12px;color:grey;'></span>
-            </div>
-        </div>
-
-        <!-- Technical Dictionary (SQLite) -->
-        <h3 class='collapsible-header' id='techDictionaryHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
-        <div class='collapsible-content' id='techDictionarySection'>
-            <h4 id='techDictionaryDescription' style='margin: 0px 4px 8px; color: grey;'>Editable offline SQLite 3 database covering computers, programming, security, physics, and AI. Online dictionaries (KBBI, Free Dictionary, Wiktionary, Wikipedia) act as automatic fallbacks.</h4>
-
-            <div class='tech-dict-stats-bar'>
-                <span id='techDictStatsText'>Built-in: — · Custom: — · Total: —</span>
+                <div class='option'> <label><input type="checkbox" id="addButtonToCopyLinkToText"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addExtendSelectionButton"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addQuoteButton"> </label></div>
+                <h4 id='quoteButtonRemark' style='margin: 0px 4px 6px'>Shows up when there is compatible text field detected on page</h4>
             </div>
 
-            <div class='tech-dict-controls'>
-                <input type='text' id='techDictSearch' placeholder='Search term, alias, definition, or Indonesian gloss...' />
-                <select id='techDictCategoryFilter'>
-                    <option value=''>All categories</option>
-                </select>
-                <label class='tech-dict-inline-check'>
-                    <input type='checkbox' id='techDictOnlyUser' /> Custom only
-                </label>
-            </div>
-
-            <div id='techDictList' class='tech-dict-list'></div>
-
-            <div id='techDictEditor' class='tech-dict-editor'>
-                <div class='tech-dict-editor-title' id='techDictEditorTitle'>Add / Edit Term</div>
-                <input type='hidden' id='techDictEditId' value='' />
-                <div class='tech-dict-grid'>
-                    <label>Term *
-                        <input type='text' id='techDictTerm' placeholder='e.g. ring buffer' />
-                    </label>
-                    <label>Aliases (comma-separated)
-                        <input type='text' id='techDictAliases' placeholder='e.g. circular buffer, fifo ring' />
-                    </label>
-                    <label>Category
-                        <input type='text' id='techDictCategory' list='techDictCategoryList' placeholder='Computers' />
-                        <datalist id='techDictCategoryList'>
-                            <option value='Computers'></option>
-                            <option value='Programming'></option>
-                            <option value='Security'></option>
-                            <option value='Physics'></option>
-                            <option value='Tech & AI'></option>
-                            <option value='Custom'></option>
-                        </datalist>
-                    </label>
-                    <label>Part of speech
-                        <input type='text' id='techDictPos' placeholder='noun' />
-                    </label>
-                    <label>Indonesian gloss (id)
-                        <input type='text' id='techDictIdGloss' placeholder='e.g. penyangga melingkar' />
-                    </label>
-                    <label>Synonyms (comma-separated)
-                        <input type='text' id='techDictSynonyms' placeholder='e.g. circular queue' />
+            <!-- 7. Appearance -->
+            <h3 class='collapsible-header' id='appearanceHeader'><img class="header-icon" src="./icons/palette.svg"></img></h3>
+            <div class='collapsible-content'>
+                <div class='option'><label><select id="buttonsStyle">
+                            <option value="onlylabel">Only label</option>
+                            <option value="onlyicon">Only icon</option>
+                            <option value="iconlabel">Icon and label</option>
+                        </select>
                     </label>
                 </div>
-                <label class='tech-dict-full'>Definition *
-                    <textarea id='techDictDefinition' rows='2' placeholder='Clear concise technical definition...'></textarea>
-                </label>
-                <label class='tech-dict-full'>Example
-                    <input type='text' id='techDictExample' placeholder='Short usage example...' />
-                </label>
-                <div class='tech-dict-btn-row'>
-                    <button type='button' id='techDictSaveBtn'>Save Term</button>
-                    <button type='button' id='techDictClearFormBtn'>Clear</button>
+                <div class='option'> <label><input type="checkbox" id="showButtonLabelOnHover"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="invertColorOnDarkWebsite"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="showButtonBorders"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="showTooltipArrow"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="showInfoPanel"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="verticalLayoutTooltip"> </label></div>
+                <hr />
+                <div class='option'> <label><input type="checkbox" id="useCustomStyle"></label></div>
+                <div id='customStylesSection'>
+                    <div class='option'> <label><input type="color" id="tooltipBackground"></label></div>
+                    <div class='option'> <label><input type="color" id="tooltipInvertedBackground"></label></div>
+                    <div class='option'> <label><input type="number" min='1.0' max='50.0' step='0.5' id="fontSize"></label></div>
+                    <div class='option'> <label><input type="number" min='0' max='50' step='1' id="borderRadius"></label></div>
+                    <div class='option'> <label><input type="number" min='0.05' max='1.0' step='0.05' id="tooltipOpacity"></label></div>
+                    <div class='option'> <label><input type="checkbox" id="fullOpacityOnHover"></label></div>
+                    <div class='option'> <label><input type="checkbox" id="addTooltipShadow"></label></div>
+                    <div class='option'> <label><input type="number" min='0.05' max='1.0' step='0.05' id="shadowOpacity"></label></div>
                 </div>
             </div>
 
-            <hr />
-
-            <div class='tech-dict-io-row'>
-                <button type='button' id='techDictExportBtn'>Export .sqlite</button>
-                <select id='techDictImportMode'>
-                    <option value='merge'>Import mode: Merge</option>
-                    <option value='replace'>Import mode: Replace</option>
-                </select>
-                <input type='file' id='techDictImportFile' accept='.sqlite,.db,.sqlite3' />
-                <button type='button' id='techDictImportBtn' disabled='true'>Import .sqlite</button>
-                <button type='button' id='techDictResetBtn'>Reset to Built-in</button>
+            <!-- 8. Behavior -->
+            <h3 class='collapsible-header' id='behaviorHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
+            <div class='collapsible-content'>
+                <div class='option'><label><select id="tooltipRevealEffect">
+                            <option value="noTooltipEffect">No effect</option>
+                            <option value="moveUpTooltipEffect">Move up</option>
+                            <option value="moveDownTooltipEffect">Move down</option>
+                            <option value="scaleUpTooltipEffect">Scale up</option>
+                            <option value="scaleUpFromBottomTooltipEffect">Scale up from bottom</option>
+                        </select>
+                    </label>
+                </div>
+                <div class='option'> <label><input type="number" min='100' max='600' step='50' id="animationDuration"></label></div>
+                <div class='option'><label><select id="tooltipPosition">
+                            <option value="selectionCenter">Center of selection</option>
+                            <option value="overCursor">Over cursor</option>
+                        </select>
+                    </label>
+                </div>
+                <hr />
+                <div class='option'> <label><input type="checkbox" id="hideTooltipOnActionButtonClick"></label></div>
+                <div class='option'> <label><input type="checkbox" id="hideOnKeypress"></label></div>
+                <div class='option'> <label><input type="checkbox" id="hideTooltipOnContextMenuOpen"></label></div>
+                <div class='option'> <label><input type="checkbox" id="hideTooltipWhenCursorMovesAway"></label></div>
+                <div class='option'> <label><input type="checkbox" id="draggableTooltip"></label></div>
+                <div class='option'> <label><input type="checkbox" id="recreateTooltipAfterScroll"></label></div>
+                <div class='option'> <label><input type="checkbox" id="floatingOffscreenTooltip"></label></div>
+                <hr />
+                <div class='option'> <label><input type="number" min='50' step='50' id="delayToRevealHoverPanels"></label></div>
+                <div class='option'> <label><input type="checkbox" id="showDotForHoverButtons"></label></div>
+                <div class='option'> <label><input type="checkbox" id="showStatsOnCopyButtonHover"> </label></div>
+                <hr />
+                <div class='option'> <label><input type="checkbox" id="collapseButtons"> </label></div>
+                <div class='option'> <label><input type="number" min='2' max='8' id="maxTooltipButtonsToShow"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="correctTooltipPositionByMoreButtonWidth"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="collapseAsSecondPanel"> </label></div>
             </div>
-            <div id='techDictStatus' class='tech-dict-status'></div>
+
+            <!-- 9. Text Selection -->
+            <h3 class='collapsible-header' id='selectionHeader'><img class="header-icon" src="./icons/select-end.svg"></img></h3>
+            <div class='collapsible-content'>
+                <div class='option'> <label><input type="checkbox" id="removeSelectionOnActionButtonClick"></label></div>
+                <div class='option'> <label><input type="checkbox" id="addDragHandles"></label></div>
+                <div class='option'><label><select id="dragHandleStyle">
+                            <option value="circle">Circle</option>
+                            <option value="triangle">Triangle</option>
+                            <option value="square">Square</option>
+                            <option value="rhombus">Rhombus</option>
+                        </select>
+                    </label>
+                </div>
+                <hr />
+                <div class='option'> <label><input type="checkbox" id="snapSelectionToWord"></label></div>
+                <div class='option'> <label><input type="checkbox" id="disableWordSnappingOnCtrlKey"></label></div>
+                <div class='option'> <label><input type="checkbox" id="disableWordSnapForCode"></label></div>
+                <div class='option'> <label><input type="text" id="wordSnappingBlacklist"> </label></div>
+                <hr />
+                <div class='option'> <label><input type="checkbox" id="changeTextSelectionColor"></label></div>
+                <div class='option'> <label><input type="color" id="textSelectionBackground"></label></div>
+                <div class='option'> <label><input type="color" id="textSelectionColor"></label></div>
+                <div class='option'> <label><input type="number" min="0.0" max='1.0' step='0.1' id="textSelectionBackgroundOpacity"></label></div>
+                <div class='option'> <label><input type="checkbox" id="shouldOverrideWebsiteSelectionColor"></label></div>
+            </div>
+
+            <!-- 10. Text Fields -->
+            <h3 class='collapsible-header' id='textFieldsHeader'><img class="header-icon" src="./icons/text-field.svg"></img></h3>
+            <div class='collapsible-content'>
+                <div class='option'> <label><input type="checkbox" id="addActionButtonsForTextFields"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addFontFormatButtons"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addPasteButton"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addPasteOnlyEmptyField"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="addClearButton"> </label></div>
+            </div>
+
+            <!-- 11. Highlights / Marker -->
+            <h3 class='collapsible-header' id='highlightHeader'><img class="header-icon" src="./icons/highlighter.svg"></img></h3>
+            <div class='collapsible-content'>
+                <div class='option'> <label><input type="checkbox" id="addMarkerButton"> </label></div>
+                <div class='option'> <label><input type="number" min='1' max='100' step='1' id="maxMarkerPagesToStore"></label></div>
+                <h4 id='recentMarkersLabel'>Recent highlights</h4>
+                <div id='website-markers-list'></div>
+            </div>
         </div>
 
-        <!-- Export/import block -->
+        <!-- 12. Export / Import & Diagnostics -->
         <h3 class='collapsible-header' id='exportImportSettings'><img class="header-icon" src="./icons/network.svg"></img></h3>
         <div class='collapsible-content'>
             <span id='exportSettingsLabel' style='color: grey;'>Export settings</span>
@@ -417,14 +438,11 @@
                 <input type="file" id="importSettings" accept=".json">
                 <button type='button' style='display: inline; float: right;' id='importSettingsButton' disabled='true'>Import</button>
             </div>
+            <hr />
+            <div class='option'> <label><input type="checkbox" id="debugMode"></label></div>
             <br />
-
         </div>
 
-        <hr />
-
-        <!-- Debug mode toggle -->
-        <div class='option'> <label><input type="checkbox" id="debugMode"></label></div>
         <br />
 
         <!-- Footer buttons -->
@@ -440,11 +458,8 @@
         </div>
 
         <br />
-        </div>
-
         <div id='selecton-version'></div>
     </form>
-
 
     <script src="../src/data/configs.js"></script>
     <script src="options.js"></script>

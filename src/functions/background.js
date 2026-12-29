@@ -18,6 +18,14 @@ import {
   importTechSqliteBytes,
   resetTechDbToBuiltin,
 } from '../background/tech-db.js';
+import {
+  DEFAULT_DICTIONARY_PROVIDERS,
+  resolveProviderOrder,
+  getProviderOrderSignature,
+  parseOxfordLanguagesResponse,
+  parseCustomProviderResponse,
+  buildCustomProviderRequest,
+} from '../background/dict-providers.js';
 
 // Warm up WASM and SQLite dictionary lazily on startup (non-blocking)
 initWasm().catch((e) => console.warn('SelectON WASM init warning:', e));
@@ -374,7 +382,8 @@ async function translateOnlineChain(text, sourceLang, targetLang) {
   }
 
   // Auto id <-> en reverse translation:
-  // If user targets Bahasa Indonesia ('id') and selected text is already Indonesian, translate to English ('en')!
+  // Only switch to id->en if Google explicitly detected Indonesian, OR the reversed result is genuinely different from input.
+  // This prevents English acronyms like "SaaS" from being falsely labeled "Google Translate (id→en) · id".
   const tlBase = normalizeLang(targetLang);
   const srcBase = normalizeLang(result && result.srcLang);
   const sameAsInput =
@@ -385,7 +394,11 @@ async function translateOnlineChain(text, sourceLang, targetLang) {
   if (tlBase === 'id' && (srcBase === 'id' || sameAsInput)) {
     try {
       const reversed = await translateViaClients5(text, 'id', 'en', 3000);
-      if (reversed && reversed.translation) {
+      const reversedSame =
+        reversed &&
+        reversed.translation &&
+        reversed.translation.replaceAll(' ', '').toLowerCase() === text.replaceAll(' ', '').toLowerCase();
+      if (reversed && reversed.translation && (srcBase === 'id' || !reversedSame)) {
         return {
           ...reversed,
           srcLang: 'id',
@@ -743,51 +756,179 @@ async function fetchWikipediaSummary(text, lang = 'en', maxChars = 350, timeoutM
   };
 }
 
-async function lookupDictionaryChain(word, lang, maxChars = 350, isSingleWord = true) {
-  const langBase = normalizeLang(lang || 'id');
-  const queryWord = isSingleWord ? (stripEdgePunctuation(word) || word.trim()) : word.trim();
+async function fetchOxfordLanguages(word, timeoutMs = 2400) {
+  if (Date.now() < gtxCooldownUntil) {
+    throw new Error('gtx in 429 cooldown');
+  }
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=en&dt=md&dt=ss&dt=rm&dj=1&q=${encodeURIComponent(
+    word
+  )}`;
+  try {
+    const json = await fetchJsonWithTimeout(url, { headers: { Accept: 'application/json' } }, timeoutMs);
+    const parsed = parseOxfordLanguagesResponse(json, word);
+    if (!parsed) throw new Error('No Oxford Languages entry');
+    return parsed;
+  } catch (err) {
+    if (err && err.status === 429) {
+      gtxCooldownUntil = Date.now() + GTX_COOLDOWN_MS;
+    }
+    throw err;
+  }
+}
 
-  if (isSingleWord) {
-    if (langBase === 'id') {
-      // Indonesian word lookup: KBBI via id.wiktionary MediaWiki API first!
+async function fetchCustomDictionaryProvider(provider, word, timeoutMs = 2600) {
+  const { url, headers } = buildCustomProviderRequest(provider, word);
+  const json = await fetchJsonWithTimeout(url, { headers }, timeoutMs);
+  const parsed = parseCustomProviderResponse(json, provider, word);
+  if (!parsed) throw new Error(`No definition from ${provider.name || 'custom provider'}`);
+  return parsed;
+}
+
+async function getStoredDictionaryProviders(passedProviders) {
+  if (Array.isArray(passedProviders) && passedProviders.length > 0) {
+    return passedProviders;
+  }
+  try {
+    const data = await new Promise((resolve) => {
+      chrome.storage.local.get(['dictionaryProviders'], (res) => resolve(res || {}));
+    });
+    if (Array.isArray(data.dictionaryProviders) && data.dictionaryProviders.length > 0) {
+      return data.dictionaryProviders;
+    }
+  } catch (_) {}
+  return DEFAULT_DICTIONARY_PROVIDERS;
+}
+
+function isSameNormalizedText(a, b) {
+  return (
+    String(a || '').replace(/\s+/g, '').toLowerCase() ===
+    String(b || '').replace(/\s+/g, '').toLowerCase()
+  );
+}
+
+async function lookupDictionaryByPriority(text, opts = {}) {
+  const locale = cleanTargetLang(opts.locale || 'en');
+  const langBase = normalizeLang(locale || 'en');
+  const maxChars = Number(opts.maxChars) || 350;
+  const cacheEnabled = opts.cacheEnabled !== false;
+  const maxEntries = Number(opts.maxEntries) || 2000;
+  const isLikelyIndonesian = Boolean(opts.isLikelyIndonesian);
+  const techDictionaryEnabled = opts.techDictionaryEnabled !== false;
+  const isEligibleForTech = isEligibleTechQuery(text);
+  const wordCount = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  const cleanTerm = wordCount === 1 ? (stripEdgePunctuation(text) || text.trim()) : text.trim();
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+
+  const rawProviders = await getStoredDictionaryProviders(opts.providers);
+  const ordered = resolveProviderOrder(rawProviders, {
+    isLikelyIndonesian,
+    techDictionaryEnabled,
+    isEligibleForTech,
+  });
+
+  if (ordered.length === 0) return null;
+
+  const orderSig = getProviderOrderSignature(ordered);
+  const onlineCacheLang = `${orderSig}|${langBase}`;
+  let onlineCacheChecked = false;
+
+  for (const provider of ordered) {
+    if (provider.id === 'tech_sqlite') {
       try {
-        return await fetchIdWiktionaryMediaWiki(queryWord, 2400);
+        const techDict = await lookupTechTerm(text);
+        if (techDict) {
+          return { dictionary: techDict, cached: false, fromTechDb: true };
+        }
       } catch (_) {}
+      continue;
+    }
+
+    if (!isOnline) continue;
+
+    // Check online dictionary LRU cache once before hitting the first network provider
+    if (cacheEnabled && !onlineCacheChecked) {
+      onlineCacheChecked = true;
       try {
-        return await fetchWiktionary(queryWord, 'en', 2000, true);
+        const cached = await wasmCacheGet('dict', cleanTerm, onlineCacheLang, false);
+        if (cached && cached.hit && cached.entry && cached.entry.dictionary) {
+          return { dictionary: cached.entry.dictionary, cached: true, fromTechDb: false };
+        }
       } catch (_) {}
-      try {
-        return await fetchFreeDictionary(queryWord, 1800);
-      } catch (_) {}
-    } else {
-      // English or foreign single word: Free Dictionary -> en.wiktionary (EN section!) -> id.wiktionary (KBBI)
-      try {
-        return await fetchFreeDictionary(queryWord, 2000);
-      } catch (_) {}
-      try {
-        return await fetchWiktionary(queryWord, 'en', 2000, false);
-      } catch (_) {}
-      try {
-        return await fetchIdWiktionaryMediaWiki(queryWord, 2200);
-      } catch (_) {}
+    }
+
+    let result = null;
+    try {
+      switch (provider.id) {
+        case 'oxford': {
+          if (wordCount <= 3) result = await fetchOxfordLanguages(cleanTerm, 2400);
+          break;
+        }
+        case 'kbbi': {
+          if (wordCount <= 2) result = await fetchIdWiktionaryMediaWiki(cleanTerm, 2400);
+          break;
+        }
+        case 'free_dict': {
+          if (wordCount <= 2) result = await fetchFreeDictionary(cleanTerm, 2000);
+          break;
+        }
+        case 'wiktionary': {
+          if (wordCount <= 2) {
+            result = await fetchWiktionary(cleanTerm, 'en', 2000, isLikelyIndonesian);
+          }
+          break;
+        }
+        case 'wikipedia': {
+          const primaryWiki = isLikelyIndonesian ? 'id' : (langBase || 'en');
+          try {
+            result = await fetchWikipediaSummary(cleanTerm, primaryWiki, maxChars, 2500);
+          } catch (_) {
+            const altWiki = primaryWiki === 'en' ? 'id' : 'en';
+            result = await fetchWikipediaSummary(cleanTerm, altWiki, maxChars, 2200);
+          }
+          break;
+        }
+        default: {
+          if (provider.url) {
+            result = await fetchCustomDictionaryProvider(provider, cleanTerm, 2600);
+          }
+          break;
+        }
+      }
+    } catch (_) {
+      result = null;
+    }
+
+    if (result) {
+      if (cacheEnabled) {
+        wasmCachePut(
+          'dict',
+          cleanTerm,
+          onlineCacheLang,
+          {
+            translation: null,
+            srcLang: isLikelyIndonesian ? 'id' : langBase,
+            dictionary: result,
+            provider: result.source || provider.name || 'Dictionary',
+          },
+          maxEntries
+        ).catch(() => {});
+      }
+      return { dictionary: result, cached: false, fromTechDb: false };
     }
   }
 
+  return null;
+}
+
+async function detectLikelyIndonesian(text, payload = {}) {
+  if (payload.isLikelyIndonesian === true) return true;
+  if (payload.isLikelyIndonesian === false) return false;
   try {
-    return await fetchWikipediaSummary(queryWord, langBase || 'id', maxChars, 2500);
-  } catch (_) {}
-
-  if (langBase !== 'id') {
-    try {
-      return await fetchWikipediaSummary(queryWord, 'id', maxChars, 2500);
-    } catch (_) {}
+    const analysis = await wasmAnalyzeAndConvert({ text });
+    return Boolean(analysis && analysis.classification && analysis.classification.isLikelyIndonesian);
+  } catch (_) {
+    return false;
   }
-
-  if (langBase !== 'en') {
-    return fetchWikipediaSummary(queryWord, 'en', maxChars, 2500);
-  }
-
-  throw new Error('No definition found');
 }
 
 async function handleDictionaryLookup(payload) {
@@ -801,23 +942,6 @@ async function handleDictionaryLookup(payload) {
 
   if (!text) return { ok: false, error: 'Empty text' };
 
-  // 0. Check local SQLite technical dictionary first (instant, offline, user edits reflect immediately)
-  if (techDictionaryEnabled && isEligibleTechQuery(text)) {
-    try {
-      const techDict = await lookupTechTerm(text);
-      if (techDict) {
-        return { ok: true, dictionary: techDict, cached: false, fromTechDb: true };
-      }
-    } catch (_) {}
-  }
-
-  if (cacheEnabled) {
-    const cached = await wasmCacheGet('dict', text, locale, false);
-    if (cached && cached.hit && cached.entry && cached.entry.dictionary) {
-      return { ok: true, dictionary: cached.entry.dictionary, cached: true };
-    }
-  }
-
   const key = `dict|${locale.toLowerCase()}|${text.toLowerCase()}`;
   if (inFlightDictionary.has(key)) {
     return inFlightDictionary.get(key);
@@ -825,24 +949,49 @@ async function handleDictionaryLookup(payload) {
 
   const promise = (async () => {
     try {
-      const dictionary = await lookupDictionaryChain(text, locale, maxChars, isSingleWord);
-      if (cacheEnabled && dictionary) {
-        await wasmCachePut(
-          'dict',
-          text,
-          locale,
-          {
-            translation: null,
-            srcLang: locale,
-            dictionary,
-            provider: dictionary.source || 'Dictionary',
-          },
-          maxEntries
-        );
+      const isLikelyIndonesian = await detectLikelyIndonesian(text, payload);
+      const found = await lookupDictionaryByPriority(text, {
+        locale,
+        maxChars,
+        isSingleWord,
+        isLikelyIndonesian,
+        techDictionaryEnabled,
+        providers: payload.dictionaryProviders,
+        cacheEnabled,
+        maxEntries,
+      });
+
+      if (found && found.dictionary) {
+        return {
+          ok: true,
+          dictionary: found.dictionary,
+          cached: Boolean(found.cached),
+          fromTechDb: Boolean(found.fromTechDb),
+        };
       }
-      return { ok: true, dictionary, cached: false };
+
+      // Last fallback: Translate if every dictionary provider missed
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      if (isOnline) {
+        try {
+          const tr = await translateOnlineChain(text, 'auto', locale);
+          if (tr && tr.translation && !isSameNormalizedText(tr.translation, text)) {
+            return {
+              ok: true,
+              dictionary: null,
+              translation: tr.translation,
+              srcLang: tr.srcLang || '',
+              provider: `${tr.provider} (fallback)`,
+              cached: false,
+              fromTechDb: false,
+            };
+          }
+        } catch (_) {}
+      }
+
+      return { ok: false, error: 'No definition found' };
     } catch (err) {
-      return { ok: false, error: err.message };
+      return { ok: false, error: err && err.message ? err.message : 'Dictionary lookup failed' };
     } finally {
       inFlightDictionary.delete(key);
     }
@@ -856,10 +1005,12 @@ async function handleTranslateFast(payload) {
   const text = String(payload.text || '').trim();
   const sourceLang = payload.sourceLang || 'auto';
   const targetLang = cleanTargetLang(payload.targetLang || 'en');
-  const isSingleWord = Boolean(payload.isSingleWord);
+  const targetBase = normalizeLang(targetLang);
+  const wordsCount = text ? text.split(/\s+/).filter(Boolean).length : 0;
+  const maxDictWords = Math.max(1, Number(payload.dictionaryWordsAmount) || 1);
   const techDictionaryEnabled = payload.techDictionaryEnabled !== false;
-  const eligibleForTech = techDictionaryEnabled && isEligibleTechQuery(text);
-  const wantDictionary = Boolean(payload.dictionaryLookupForSingleWord && isSingleWord);
+  const isDictionaryFirst =
+    payload.dictionaryLookupForSingleWord !== false && wordsCount <= maxDictWords;
   const cacheEnabled = payload.translationCacheEnabled !== false;
   const maxEntries = Number(payload.translationCacheMaxEntries) || 2000;
   const localAiEnabled = payload.localAiEnabled !== false;
@@ -867,15 +1018,109 @@ async function handleTranslateFast(payload) {
 
   if (!text) return { ok: false, error: 'Empty text' };
 
-  // 0. Check local SQLite technical dictionary first (instant & offline-capable)
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+
+  // Path A: Dictionary-first for selections matching "Max words for dictionary popup" (Translate as last fallback!)
+  if (isDictionaryFirst) {
+    const isLikelyIndonesian =
+      sourceLang === 'id' ? true : await detectLikelyIndonesian(text, payload);
+
+    const dictHit = await lookupDictionaryByPriority(text, {
+      locale: targetLang,
+      maxChars: Number(payload.maxChars) || 350,
+      isSingleWord: wordsCount === 1,
+      isLikelyIndonesian,
+      techDictionaryEnabled,
+      providers: payload.dictionaryProviders,
+      cacheEnabled,
+      maxEntries,
+    }).catch(() => null);
+
+    if (dictHit && dictHit.dictionary) {
+      const dict = dictHit.dictionary;
+
+      // Instant 0ms return for local SQLite hit when targeting Indonesian with an idGloss
+      if (dictHit.fromTechDb && targetBase === 'id' && dict.idGloss) {
+        return {
+          ok: true,
+          displayMode: 'dictionary_first',
+          translation: dict.idGloss,
+          srcLang: 'en',
+          dictionary: dict,
+          provider: dict.source || 'Tech DB',
+          cached: false,
+          fuzzy: false,
+          fromTechDb: true,
+        };
+      }
+
+      // Otherwise attach a compact secondary translation ONLY if fast (<= 450ms) and meaningfully different from input
+      let secondaryTranslation = '';
+      let secondarySrc = isLikelyIndonesian ? 'id' : 'en';
+      if (isOnline) {
+        try {
+          let cachedTr = null;
+          if (cacheEnabled) {
+            const hit = await wasmCacheGet('translate', text, targetLang, false);
+            if (hit && hit.hit && hit.entry && hit.entry.translation) {
+              cachedTr = hit.entry;
+            }
+          }
+          if (cachedTr) {
+            if (!isSameNormalizedText(cachedTr.translation, text)) {
+              secondaryTranslation = cachedTr.translation;
+              secondarySrc = cachedTr.srcLang || secondarySrc;
+            }
+          } else {
+            const trRes = await Promise.race([
+              translateOnlineChain(text, sourceLang, targetLang).catch(() => null),
+              new Promise((resolve) => setTimeout(() => resolve(null), 450)),
+            ]);
+            if (trRes && trRes.translation) {
+              secondarySrc = trRes.srcLang || secondarySrc;
+              if (!isSameNormalizedText(trRes.translation, text)) {
+                secondaryTranslation = trRes.translation;
+              }
+              if (cacheEnabled && !isSameNormalizedText(trRes.translation, text)) {
+                wasmCachePut(
+                  'translate',
+                  text,
+                  targetLang,
+                  {
+                    translation: trRes.translation,
+                    srcLang: secondarySrc,
+                    dictionary: null,
+                    provider: trRes.provider || 'Google Translate',
+                  },
+                  maxEntries
+                ).catch(() => {});
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      return {
+        ok: true,
+        displayMode: 'dictionary_first',
+        translation: secondaryTranslation,
+        srcLang: secondarySrc,
+        dictionary: dict,
+        provider: dict.source || 'Dictionary',
+        cached: Boolean(dictHit.cached),
+        fuzzy: false,
+        fromTechDb: Boolean(dictHit.fromTechDb),
+      };
+    }
+  }
+
+  // Path B: Longer phrases OR Dictionary-first missed all providers -> Translate (last fallback for short words)
   let techDict = null;
-  if (eligibleForTech) {
+  if (!isDictionaryFirst && techDictionaryEnabled && isEligibleTechQuery(text)) {
     try {
       techDict = await lookupTechTerm(text);
     } catch (_) {}
   }
-
-  const targetBase = normalizeLang(targetLang);
 
   // 1. Exact L1 Rust/WASM cache check
   if (cacheEnabled) {
@@ -884,6 +1129,7 @@ async function handleTranslateFast(payload) {
       if (hit && hit.hit && hit.entry && hit.entry.translation) {
         return {
           ok: true,
+          displayMode: isDictionaryFirst ? 'translate_fallback' : 'translate_first',
           translation: hit.entry.translation,
           srcLang: hit.entry.srcLang || '',
           dictionary: techDict || hit.entry.dictionary || null,
@@ -897,38 +1143,17 @@ async function handleTranslateFast(payload) {
   }
 
   // 2. Deduplicate concurrent requests for the same phrase/targetLang
-  const dedupeKey = `tr|${targetLang.toLowerCase()}|${wantDictionary ? 'd' : 'p'}|${techDict ? 't' : 'n'}|${text.toLowerCase()}`;
+  const dedupeKey = `tr|${targetLang.toLowerCase()}|${isDictionaryFirst ? 'df' : 'tf'}|${techDict ? 't' : 'n'}|${text.toLowerCase()}`;
   if (inFlightTranslations.has(dedupeKey)) {
     return inFlightTranslations.get(dedupeKey);
   }
 
   const work = (async () => {
     try {
-      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
       let trResult = null;
-      let dictResult = techDict;
-
-      // Kick off online single-word dictionary in parallel only on SQLite miss
-      let dictLangHint = sourceLang !== 'auto' ? sourceLang : 'en';
-      if (!techDict && sourceLang === 'auto' && wantDictionary) {
-        if (payload.isLikelyIndonesian === true) {
-          dictLangHint = 'id';
-        } else {
-          try {
-            const analysis = await wasmAnalyzeAndConvert({ text });
-            if (analysis && analysis.classification && analysis.classification.isLikelyIndonesian) {
-              dictLangHint = 'id';
-            }
-          } catch (_) {}
-        }
-      }
-      const dictPromise =
-        !techDict && wantDictionary && isOnline
-          ? lookupDictionaryChain(text, dictLangHint, 320, true).catch(() => null)
-          : Promise.resolve(null);
+      const dictResult = techDict;
 
       if (!isOnline) {
-        // Offline: try Local AI -> SQLite idGloss -> fuzzy stemmed cache fallback
         if (localAiEnabled) {
           try {
             trResult = await translateViaLocalAi(text, sourceLang, targetLang, payload);
@@ -937,6 +1162,7 @@ async function handleTranslateFast(payload) {
         if (!trResult && techDict && targetBase === 'id' && techDict.idGloss) {
           return {
             ok: true,
+            displayMode: 'dictionary_first',
             translation: techDict.idGloss,
             srcLang: 'en',
             dictionary: techDict,
@@ -950,6 +1176,7 @@ async function handleTranslateFast(payload) {
           if (fuzzyHit && fuzzyHit.hit && fuzzyHit.entry && fuzzyHit.entry.translation) {
             return {
               ok: true,
+              displayMode: isDictionaryFirst ? 'translate_fallback' : 'translate_first',
               translation: fuzzyHit.entry.translation,
               srcLang: fuzzyHit.entry.srcLang || '',
               dictionary: techDict || fuzzyHit.entry.dictionary || null,
@@ -961,7 +1188,6 @@ async function handleTranslateFast(payload) {
           }
         }
       } else {
-        // Online: run online translation chain with slow-network Local AI race fallback
         const onlinePromise = translateOnlineChain(text, sourceLang, targetLang);
 
         if (localAiEnabled && (payload.localAiProvider || 'auto') !== 'off') {
@@ -980,7 +1206,6 @@ async function handleTranslateFast(payload) {
             if (first && !first.__slow && !first.__err) {
               trResult = first;
             } else {
-              // Slow network or online failed -> invoke Local AI while letting onlinePromise finish in case Local AI fails
               const aiPromise = translateViaLocalAi(text, sourceLang, targetLang, payload).catch(
                 () => null
               );
@@ -1001,14 +1226,12 @@ async function handleTranslateFast(payload) {
           trResult = await onlinePromise.catch(() => null);
         }
 
-        // If online returned untranslated same text for an acronym/term and we have an Indonesian gloss, use it
         if (
           trResult &&
           techDict &&
           targetBase === 'id' &&
           techDict.idGloss &&
-          trResult.translation &&
-          trResult.translation.replaceAll(' ', '').toLowerCase() === text.replaceAll(' ', '').toLowerCase()
+          isSameNormalizedText(trResult.translation, text)
         ) {
           trResult = {
             translation: techDict.idGloss,
@@ -1017,12 +1240,12 @@ async function handleTranslateFast(payload) {
           };
         }
 
-        // Last-resort stemmed cache fallback if both online & Local AI failed
         if (!trResult && cacheEnabled) {
           const fuzzyHit = await wasmCacheGet('translate', text, targetLang, true);
           if (fuzzyHit && fuzzyHit.hit && fuzzyHit.entry && fuzzyHit.entry.translation) {
             return {
               ok: true,
+              displayMode: isDictionaryFirst ? 'translate_fallback' : 'translate_first',
               translation: fuzzyHit.entry.translation,
               srcLang: fuzzyHit.entry.srcLang || '',
               dictionary: techDict || fuzzyHit.entry.dictionary || null,
@@ -1035,19 +1258,12 @@ async function handleTranslateFast(payload) {
         }
       }
 
-      // Wait briefly for online dictionary only on SQLite miss (max 600ms extra)
-      if (!techDict && wantDictionary) {
-        dictResult = await Promise.race([
-          dictPromise,
-          new Promise((resolve) => setTimeout(() => resolve(null), 600)),
-        ]);
-      }
-
       if (!trResult || !trResult.translation) {
-        if (techDict && targetBase === 'id' && techDict.idGloss) {
+        if (techDict) {
           return {
             ok: true,
-            translation: techDict.idGloss,
+            displayMode: 'dictionary_first',
+            translation: targetBase === 'id' && techDict.idGloss ? techDict.idGloss : '',
             srcLang: 'en',
             dictionary: techDict,
             provider: techDict.source || 'Tech DB',
@@ -1055,21 +1271,9 @@ async function handleTranslateFast(payload) {
             fromTechDb: true,
           };
         }
-        if (dictResult) {
-          return {
-            ok: true,
-            translation: '',
-            srcLang: 'en',
-            dictionary: dictResult,
-            provider: dictResult.source || 'Dictionary',
-            cached: false,
-            fromTechDb: Boolean(techDict),
-          };
-        }
         return { ok: false, error: 'No translation found' };
       }
 
-      // Save to Rust/WASM LRU cache — avoid caching SQLite definitions so edits/deletes always reflect immediately
       if (cacheEnabled) {
         wasmCachePut(
           'translate',
@@ -1078,7 +1282,7 @@ async function handleTranslateFast(payload) {
           {
             translation: trResult.translation,
             srcLang: trResult.srcLang || '',
-            dictionary: techDict ? null : (dictResult || null),
+            dictionary: null,
             provider: trResult.provider || 'Google Translate',
           },
           maxEntries
@@ -1087,6 +1291,7 @@ async function handleTranslateFast(payload) {
 
       return {
         ok: true,
+        displayMode: isDictionaryFirst ? 'translate_fallback' : 'translate_first',
         translation: trResult.translation,
         srcLang: trResult.srcLang || '',
         dictionary: dictResult || null,

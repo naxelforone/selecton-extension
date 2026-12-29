@@ -3,6 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import initSqlJs from 'sql.js';
+import {
+  DEFAULT_DICTIONARY_PROVIDERS,
+  parseOxfordLanguagesResponse,
+  parseCustomProviderResponse,
+  resolveProviderOrder,
+  buildCustomProviderRequest,
+} from '../src/background/dict-providers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -323,3 +330,109 @@ assert.equal(checkCustom[0].values[0][0], 'User override def.');
 db2.close();
 
 console.log(`✓ SQLite dictionary verified (${totalRows} terms across ${Object.keys(catMap).length} categories, override + export/import OK)`);
+
+// 8. Verify Oxford Languages parser, custom provider parsers & priority resolution
+const oxfordSaas = parseOxfordLanguagesResponse({
+  src: 'en',
+  definitions: [
+    {
+      pos: 'noun',
+      base_form: 'SaaS',
+      entry: [
+        {
+          gloss: 'a method of software delivery and licensing in which software is accessed online via a subscription.',
+          label_info: { subject: ['Computing'] },
+        },
+      ],
+    },
+  ],
+}, 'SaaS');
+assert.equal(oxfordSaas.source, 'Oxford Languages');
+assert.equal(oxfordSaas.category, 'Computing');
+assert.equal(oxfordSaas.meanings[0].partOfSpeech, 'noun');
+assert.ok(oxfordSaas.meanings[0].definitions[0].includes('software delivery'));
+
+const oxfordEph = parseOxfordLanguagesResponse({
+  sentences: [{ src_translit: 'əˈfem(ə)rəl' }],
+  definitions: [
+    { pos: 'adjective', base_form: 'ephemeral', entry: [{ gloss: 'lasting for a very short time.' }] },
+    { pos: 'noun', base_form: 'ephemeral', entry: [{ gloss: 'an ephemeral plant.' }] },
+  ],
+  synsets: [
+    { pos: 'adjective', entry: [{ synonym: ['transitory', 'fleeting', 'brief'] }] },
+  ],
+}, 'ephemeral');
+assert.equal(oxfordEph.phonetic, 'əˈfem(ə)rəl');
+assert.equal(oxfordEph.meanings.length, 2);
+assert.deepEqual(oxfordEph.synonyms, ['transitory', 'fleeting', 'brief']);
+
+// Custom provider parsers
+const fdV1 = parseCustomProviderResponse({
+  word: 'SaaS',
+  entries: [{
+    partOfSpeech: 'noun',
+    pronunciations: [{ text: '/sæs/' }],
+    senses: [{ definition: '(computing) Acronym of software as a service.' }],
+  }],
+}, { name: 'FreeDictionaryAPI.com' }, 'SaaS');
+assert.equal(fdV1.source, 'FreeDictionaryAPI.com');
+assert.equal(fdV1.phonetic, '/sæs/');
+
+const oxV2 = parseCustomProviderResponse({
+  results: [{
+    word: 'ace',
+    lexicalEntries: [{
+      lexicalCategory: { text: 'Noun' },
+      entries: [{ senses: [{ definitions: ['a playing card with a single spot'] }] }],
+    }],
+  }],
+}, { name: 'Oxford Official' }, 'ace');
+assert.equal(oxV2.source, 'Oxford Official');
+assert.ok(oxV2.meanings[0].definitions[0].includes('playing card'));
+
+const mw = parseCustomProviderResponse([
+  { meta: { id: 'test:1' }, fl: 'noun', shortdef: ['a critical examination'] },
+], { name: 'Merriam-Webster' }, 'test');
+assert.equal(mw.meanings[0].partOfSpeech, 'noun');
+assert.equal(mw.meanings[0].definitions[0], 'a critical examination');
+
+const dot = parseCustomProviderResponse(
+  { data: { def: 'custom path value' } },
+  { name: 'MyAPI', jsonPath: 'data.def' },
+  'foo'
+);
+assert.equal(dot.meanings[0].definitions[0], 'custom path value');
+
+const oxReq = buildCustomProviderRequest(
+  { type: 'oxford_official', url: 'https://od-api-sandbox.oxforddictionaries.com/api/v2/entries/en-gb/%s', appId: 'abc', apiKey: 'xyz' },
+  'buffer overflow'
+);
+assert.ok(oxReq.url.includes('buffer%20overflow'));
+assert.equal(oxReq.headers.app_id, 'abc');
+assert.equal(oxReq.headers.app_key, 'xyz');
+
+// Priority resolver tests
+const customOrder = [
+  { id: 'oxford', name: 'Oxford Languages', type: 'builtin', enabled: true },
+  { id: 'tech_sqlite', name: 'Technical Dictionary (SQLite)', type: 'builtin', enabled: true },
+  { id: 'free_dict', name: 'Free Dictionary API', type: 'builtin', enabled: false },
+  { id: 'kbbi', name: 'KBBI (Wiktionary ID)', type: 'builtin', enabled: true },
+];
+const resolvedEn = resolveProviderOrder(customOrder, { isLikelyIndonesian: false, techDictionaryEnabled: true, isEligibleForTech: true });
+assert.equal(resolvedEn[0].id, 'oxford');
+assert.ok(!resolvedEn.some((p) => p.id === 'free_dict'));
+
+const resolvedId = resolveProviderOrder(DEFAULT_DICTIONARY_PROVIDERS, { isLikelyIndonesian: true, techDictionaryEnabled: true, isEligibleForTech: true });
+assert.equal(resolvedId[0].id, 'tech_sqlite');
+assert.equal(resolvedId[1].id, 'kbbi');
+
+// Verify "popup" wording, compact CSS, and background wiring
+assert.ok(!enMsg.dictionaryButtonWordsAmount.message.toLowerCase().includes('button'), 'dictionaryButtonWordsAmount should say popup, not button');
+assert.ok(enMsg.dictionaryButtonWordsAmount.message.toLowerCase().includes('popup'));
+assert.ok(indexCss.includes('selecton-dict-headrow'), 'index.css must include selecton-dict-headrow');
+assert.ok(indexCss.includes('font-weight:400!important') || indexCss.includes('font-weight: 400'), 'index.css must explicitly normalize dictionary definition weight');
+assert.ok(contentJs.includes('dictionaryProviders'), 'content.js must include dictionaryProviders');
+assert.ok(backgroundJs.includes('Oxford Languages'), 'background.js must include Oxford Languages');
+assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
+
+console.log('✓ Dictionary-first flow, Oxford Languages, custom providers, priority & compact UI checks passed');

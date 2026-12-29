@@ -59,20 +59,21 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
                 cacheEnabled: configs.translationCacheEnabled !== false,
                 cacheMaxEntries: configs.translationCacheMaxEntries || 2000,
                 techDictionaryEnabled: configs.techDictionaryEnabled !== false,
+                dictionaryProviders: configs.dictionaryProviders,
                 isSingleWord,
             },
         },
         (res) => {
             if (mySessionId !== tooltipSessionId || !definitionPanel || !definitionPanel.isConnected) return;
 
-            if (chrome.runtime.lastError || !res || !res.ok || !res.dictionary) {
+            if (chrome.runtime.lastError || !res || !res.ok || (!res.dictionary && !res.translation)) {
                 definitionPanel.innerText = nothingFoundLabel;
                 if (definitionPanel._reposition) definitionPanel._reposition();
                 return;
             }
 
             const dict = res.dictionary;
-            if (dict.sourceUrl) {
+            if (dict && dict.sourceUrl) {
                 if (dictButton.setHref) dictButton.setHref(dict.sourceUrl);
                 else dictButton.href = dict.sourceUrl;
             }
@@ -85,7 +86,7 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
             header.className = 'selecton-hover-panel-header';
 
             const title = document.createElement('span');
-            title.textContent = dict.source || 'Dictionary';
+            title.textContent = (dict && dict.source) || res.provider || 'Dictionary';
             header.appendChild(title);
 
             if (res.cached) {
@@ -99,15 +100,32 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
             const container = document.createElement('div');
             container.className = 'selecton-hover-panel-container';
 
-            if (typeof renderDictionarySection === 'function') {
-                renderDictionarySection(container, dict, { showIdGloss: true });
-                // Remove top border & extra gap when dictionary is the sole content (overrides !important CSS)
-                const sec = container.querySelector('.selecton-dict-section');
-                if (sec) {
-                    sec.classList.add('selecton-dict-standalone');
+            if (!dict && res.translation) {
+                // Translate last fallback when every dictionary provider missed
+                const trEl = document.createElement('div');
+                trEl.className = 'selecton-live-translation';
+                trEl.textContent = res.translation;
+                container.appendChild(trEl);
+            } else if (typeof renderDictionarySection === 'function') {
+                const headrow = document.createElement('div');
+                headrow.className = 'selecton-dict-headrow';
+
+                const wordEl = document.createElement('span');
+                wordEl.className = 'selecton-dict-word';
+                wordEl.textContent = dict.word || text;
+                headrow.appendChild(wordEl);
+
+                if (dict.idGloss) {
+                    const glossEl = document.createElement('span');
+                    glossEl.className = 'selecton-dict-inline-trans';
+                    glossEl.textContent = `→ ${dict.idGloss}`;
+                    headrow.appendChild(glossEl);
                 }
+
+                container.appendChild(headrow);
+                renderDictionarySection(container, dict, { compact: true });
             } else {
-                const fallbackDef = dict.meanings?.[0]?.definitions?.[0] || nothingFoundLabel;
+                const fallbackDef = dict?.meanings?.[0]?.definitions?.[0] || nothingFoundLabel;
                 container.textContent = fallbackDef;
             }
 

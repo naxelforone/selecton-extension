@@ -191,13 +191,13 @@
     "message": "Delete"
   },
   "dictionaryButtonRemark": {
-    "message": "Looks up Wikipedia definitions on hover"
+    "message": "Looks up definitions from your configured dictionary providers (with Translate as fallback)"
   },
   "dictionaryButtonResponseCharsAmount": {
     "message": "Max number of chars to display as a result"
   },
   "dictionaryButtonWordsAmount": {
-    "message": "Words to show dictionary button"
+    "message": "Max words for dictionary popup"
   },
   "dictionaryLabel": {
     "message": "Dictionary"
@@ -532,7 +532,7 @@
     "message": "Show button label on hover"
   },
   "showDictionaryButton": {
-    "message": "Show the dictionary button"
+    "message": "Show dictionary popup button"
   },
   "showDotForHoverButtons": {
     "message": "Show dot on buttons with hover event"
@@ -699,7 +699,7 @@
     "message": "Enable Rust/WASM translation & dictionary cache"
   },
   "dictionaryLookupForSingleWord": {
-    "message": "Include dictionary lookup when a single word is selected"
+    "message": "Show dictionary first for short selections (Translate as last fallback)"
   },
   "bidirectionalUnitConversion": {
     "message": "Bidirectional unit conversion (metric ↔ imperial)"
@@ -729,6 +729,24 @@
     "message": "Technical Dictionary (SQLite)"
   },
   "techDictionaryDescription": {
-    "message": "Editable offline SQLite 3 database covering computers, programming, security, physics, and AI. Online dictionaries (KBBI, Free Dictionary, Wiktionary, Wikipedia) act as automatic fallbacks."
+    "message": "Editable offline SQLite 3 database covering computers, programming, security, physics, and AI. Online dictionaries (Oxford Languages, KBBI, Free Dictionary, Wiktionary, Wikipedia) act as automatic fallbacks."
+  },
+  "dictionaryHeader": {
+    "message": "Dictionary & Providers"
+  },
+  "translationHeader": {
+    "message": "Translation & Local AI"
+  },
+  "searchHeader": {
+    "message": "Search & Custom Engines"
+  },
+  "contextualActionsHeader": {
+    "message": "Contextual Action Buttons"
+  },
+  "dictionaryProvidersHeader": {
+    "message": "Dictionary providers & priority (top = highest)"
+  },
+  "addDictionaryProvider": {
+    "message": "Add new provider"
   }
 }

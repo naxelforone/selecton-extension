@@ -11,10 +11,27 @@ function renderDictionarySection(container, dictionary, options = {}) {
 
     const section = document.createElement('div');
     section.className = 'selecton-dict-section';
+    if (options.compact) {
+        section.classList.add('selecton-dict-standalone');
+    }
 
-    if (dictionary.category || dictionary.phonetic || dictionary.audioUrl) {
+    const firstMeaning = dictionary.meanings[0];
+    const hasMeta =
+        (firstMeaning && firstMeaning.partOfSpeech) ||
+        dictionary.category ||
+        dictionary.phonetic ||
+        dictionary.audioUrl;
+
+    if (hasMeta) {
         const meta = document.createElement('div');
         meta.className = 'selecton-dict-meta';
+
+        if (firstMeaning && firstMeaning.partOfSpeech) {
+            const pos = document.createElement('span');
+            pos.className = 'selecton-dict-pos';
+            pos.textContent = firstMeaning.partOfSpeech;
+            meta.appendChild(pos);
+        }
 
         if (dictionary.category) {
             const cat = document.createElement('span');
@@ -33,7 +50,7 @@ function renderDictionarySection(container, dictionary, options = {}) {
         if (dictionary.audioUrl) {
             const audioBtn = document.createElement('button');
             audioBtn.type = 'button';
-            audioBtn.className = 'selecton-panel-action-btn';
+            audioBtn.className = 'selecton-panel-action-btn selecton-dict-audio-btn';
             audioBtn.textContent = '🔊';
             audioBtn.title = 'Play pronunciation';
             audioBtn.onmousedown = (e) => {
@@ -54,17 +71,10 @@ function renderDictionarySection(container, dictionary, options = {}) {
         section.appendChild(meta);
     }
 
-    if (options.showIdGloss && dictionary.idGloss) {
-        const glossEl = document.createElement('div');
-        glossEl.className = 'selecton-dict-gloss';
-        glossEl.textContent = `ID: ${dictionary.idGloss}`;
-        section.appendChild(glossEl);
-    }
-
-    for (const meaning of dictionary.meanings.slice(0, 2)) {
-        if (meaning.partOfSpeech) {
-            const pos = document.createElement('div');
-            pos.className = 'selecton-dict-pos';
+    dictionary.meanings.slice(0, 2).forEach((meaning, idx) => {
+        if (idx > 0 && meaning.partOfSpeech) {
+            const pos = document.createElement('span');
+            pos.className = 'selecton-dict-pos selecton-dict-pos-secondary';
             pos.textContent = meaning.partOfSpeech;
             section.appendChild(pos);
         }
@@ -74,7 +84,7 @@ function renderDictionarySection(container, dictionary, options = {}) {
             dEl.textContent = `• ${def}`;
             section.appendChild(dEl);
         }
-    }
+    });
 
     if (dictionary.example) {
         const exEl = document.createElement('div');
@@ -264,12 +274,16 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     const originLanguage = res.srcLang || '';
     const provider = res.provider || 'Google Translate';
     const isSameText = translated && translated.replaceAll(' ', '').toLowerCase() === word.replaceAll(' ', '').toLowerCase();
+    const usefulTranslation = translated && !isSameText ? translated : '';
+    const isDictFirst = Boolean(res.dictionary && (res.displayMode === 'dictionary_first' || !usefulTranslation));
+    const primaryDef = res.dictionary?.meanings?.[0]?.definitions?.[0] || '';
+    const copyPayload = usefulTranslation || primaryDef || translated;
 
     if (showResultInButton) {
-        if (translated && !isSameText) {
+        if (usefulTranslation) {
             const targetRoot = translateButton._linkEl || translateButton;
             const span = targetRoot.querySelector('span') || targetRoot;
-            span.innerText = translated;
+            span.innerText = usefulTranslation;
             span.classList.add('selecton-live-translation');
             targetRoot.title = `Source: ${provider}${res.cached ? ' (cached)' : ''}`;
             if (typeof clampTooltipToViewport === 'function') clampTooltipToViewport();
@@ -287,8 +301,10 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     const header = document.createElement('div');
     header.className = 'selecton-hover-panel-header';
 
+    const headerSource = isDictFirst ? (res.dictionary.source || provider) : provider;
+    const headerLang = !isDictFirst && originLanguage ? ` · ${originLanguage}` : '';
     const titleWrap = document.createElement('span');
-    titleWrap.textContent = provider + (originLanguage ? ` · ${originLanguage}` : '');
+    titleWrap.textContent = headerSource + headerLang;
     header.appendChild(titleWrap);
 
     const actions = document.createElement('span');
@@ -302,12 +318,12 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         actions.appendChild(badge);
     }
 
-    if (translated) {
+    if (copyPayload) {
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'selecton-panel-action-btn';
         copyBtn.textContent = 'Copy';
-        copyBtn.title = 'Copy translation';
+        copyBtn.title = usefulTranslation ? 'Copy translation' : 'Copy definition';
         copyBtn.onmousedown = (e) => {
             e.stopPropagation();
             e.preventDefault();
@@ -316,7 +332,7 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
             e.stopPropagation();
             e.preventDefault();
             try {
-                copyManuallyToClipboard(translated);
+                copyManuallyToClipboard(copyPayload);
                 copyBtn.textContent = '✓ Copied';
                 setTimeout(() => {
                     if (copyBtn.isConnected) copyBtn.textContent = 'Copy';
@@ -331,15 +347,35 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     const container = document.createElement('div');
     container.className = 'selecton-hover-panel-container';
 
-    if (translated) {
-        const trEl = document.createElement('div');
-        trEl.className = 'selecton-live-translation';
-        trEl.textContent = isSameText && !res.dictionary ? noTranslationLabel : translated;
-        container.appendChild(trEl);
-    }
+    if (isDictFirst) {
+        // Compact dictionary-first headrow: headword + optional inline translation on one line
+        const headrow = document.createElement('div');
+        headrow.className = 'selecton-dict-headrow';
 
-    if (res.dictionary) {
-        renderDictionarySection(container, res.dictionary);
+        const wordEl = document.createElement('span');
+        wordEl.className = 'selecton-dict-word';
+        wordEl.textContent = res.dictionary.word || word;
+        headrow.appendChild(wordEl);
+
+        if (usefulTranslation) {
+            const inlineTrans = document.createElement('span');
+            inlineTrans.className = 'selecton-dict-inline-trans';
+            inlineTrans.textContent = `→ ${usefulTranslation}`;
+            headrow.appendChild(inlineTrans);
+        }
+
+        container.appendChild(headrow);
+        renderDictionarySection(container, res.dictionary, { compact: true });
+    } else {
+        if (translated) {
+            const trEl = document.createElement('div');
+            trEl.className = 'selecton-live-translation';
+            trEl.textContent = isSameText && !res.dictionary ? noTranslationLabel : translated;
+            container.appendChild(trEl);
+        }
+        if (res.dictionary) {
+            renderDictionarySection(container, res.dictionary);
+        }
     }
 
     // Always keep the quiet metadata header cleanly at the top of the card
@@ -359,6 +395,9 @@ function fetchTranslationFast(word, sourceLang, targetLang, liveTranslationPanel
             targetLang,
             isSingleWord: isLikelySingleWordForDict(word),
             dictionaryLookupForSingleWord: configs.dictionaryLookupForSingleWord !== false,
+            dictionaryWordsAmount: Number(configs.dictionaryButtonWordsAmount) || 1,
+            dictionaryProviders: configs.dictionaryProviders,
+            maxChars: configs.dictionaryButtonResponseCharsAmount ?? 350,
             techDictionaryEnabled: configs.techDictionaryEnabled !== false,
             translationCacheEnabled: configs.translationCacheEnabled !== false,
             translationCacheMaxEntries: configs.translationCacheMaxEntries || 2000,

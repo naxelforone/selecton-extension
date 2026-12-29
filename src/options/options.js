@@ -237,36 +237,53 @@ function setImportExportButtons() {
 }
 
 function setTranslatedLabels() {
-    /// Set translated headers
-    document.querySelector("#importSettingsLabel").innerHTML = chrome.i18n.getMessage("importSettingsLabel");
-    document.querySelector("#exportSettingsLabel").innerHTML = chrome.i18n.getMessage("exportSettingsLabel");
-    document.querySelector("#exportSettingsNote").innerHTML = chrome.i18n.getMessage("exportSettingsNote");
-    document.querySelector("#dictionaryButtonRemark").innerHTML = chrome.i18n.getMessage("dictionaryButtonRemark");
-    document.querySelector("#quoteButtonRemark").innerHTML = chrome.i18n.getMessage("quoteButtonRemark");
+    /// Set translated headers (null-safe for reorganized sections)
+    const setHtml = (sel, key, fallback) => {
+        const el = document.querySelector(sel);
+        if (el) el.innerHTML = chrome.i18n.getMessage(key) || fallback || el.innerHTML;
+    };
+    const appendHtml = (sel, key, fallback) => {
+        const el = document.querySelector(sel);
+        if (el) el.innerHTML += chrome.i18n.getMessage(key) || fallback || '';
+    };
 
-    document.querySelector("#appearanceHeader").innerHTML += chrome.i18n.getMessage("appearanceHeader");
-    document.querySelector("#behaviorHeader").innerHTML += chrome.i18n.getMessage("behaviorHeader");
-    document.querySelector("#highlightHeader").innerHTML += chrome.i18n.getMessage("markersLabel");
-    document.querySelector("#textFieldsHeader").innerHTML += chrome.i18n.getMessage("textFieldsHeader");
-    document.querySelector("#convertionHeader").innerHTML += chrome.i18n.getMessage("convertionHeader");
-    document.querySelector("#actionButtonsHeader").innerHTML += chrome.i18n.getMessage("contextualButtonsHeader");
-    document.querySelector("#selectionHeader").innerHTML += chrome.i18n.getMessage("selectionHeader");
-    document.querySelector("#customSearchTooltip").innerHTML += chrome.i18n.getMessage("customSearchTooltip");
-    document.querySelector("#exportImportSettings").innerHTML += chrome.i18n.getMessage("exportImportSettings");
-    const localAiHeader = document.querySelector("#localAiHeader");
-    if (localAiHeader) localAiHeader.innerHTML += (chrome.i18n.getMessage("localAiHeader") || "Local AI (Offline / Slow Network)");
-    const techDictHeader = document.querySelector("#techDictionaryHeader");
-    if (techDictHeader) techDictHeader.innerHTML += (chrome.i18n.getMessage("techDictionaryHeader") || "Technical Dictionary (SQLite)");
+    setHtml("#importSettingsLabel", "importSettingsLabel", "Import settings");
+    setHtml("#exportSettingsLabel", "exportSettingsLabel", "Export settings");
+    setHtml("#exportSettingsNote", "exportSettingsNote");
+    setHtml("#dictionaryButtonRemark", "dictionaryButtonRemark");
+    setHtml("#quoteButtonRemark", "quoteButtonRemark");
+
+    appendHtml("#dictionaryHeader", "dictionaryHeader", "Dictionary & Providers");
+    appendHtml("#translationHeader", "translationHeader", "Translation & Local AI");
+    appendHtml("#searchHeader", "searchHeader", "Search & Custom Engines");
+    appendHtml("#actionButtonsHeader", "contextualActionsHeader", "Contextual Action Buttons");
+    appendHtml("#appearanceHeader", "appearanceHeader", "Appearance");
+    appendHtml("#behaviorHeader", "behaviorHeader", "Behavior");
+    appendHtml("#highlightHeader", "markersLabel", "Highlights");
+    appendHtml("#textFieldsHeader", "textFieldsHeader", "Text fields");
+    appendHtml("#convertionHeader", "convertionHeader", "Conversion");
+    appendHtml("#selectionHeader", "selectionHeader", "Text Selection");
+    appendHtml("#exportImportSettings", "exportImportSettings", "Export/Import settings");
+    appendHtml("#techDictionaryHeader", "techDictionaryHeader", "Technical Dictionary (SQLite)");
+
     const techDictDesc = document.querySelector("#techDictionaryDescription");
     if (techDictDesc) techDictDesc.textContent = (chrome.i18n.getMessage("techDictionaryDescription") || techDictDesc.textContent);
+    const dictProvHeader = document.querySelector("#dictionaryProvidersHeader");
+    if (dictProvHeader) dictProvHeader.textContent = (chrome.i18n.getMessage("dictionaryProvidersHeader") || dictProvHeader.textContent);
+    const addDictProvHeader = document.querySelector("#addDictionaryProviderHeader");
+    if (addDictProvHeader) addDictProvHeader.textContent = (chrome.i18n.getMessage("addDictionaryProvider") || addDictProvHeader.textContent);
 
-    // document.querySelector("#customSearchTooltipHint").innerHTML = chrome.i18n.getMessage("customSearchTooltipHint").replaceAll('<br/>', '<br/> •  ');
-    document.querySelector("#customSearchTooltipHint").innerHTML = chrome.i18n.getMessage("customSearchTooltipHint");
-    document.querySelector("#customSearchButtonsHeader").innerText = chrome.i18n.getMessage("customSearchButtonsHeader");
-    document.querySelector("#addActionButtonsForTextFields").parentNode.parentNode.setAttribute('title', chrome.i18n.getMessage("disableForBetterPerformance"));
-    document.querySelector("#liveTranslation").parentNode.parentNode.setAttribute('title', chrome.i18n.getMessage("disableForBetterPerformance"));
-    document.getElementById('recentMarkersLabel').innerText = chrome.i18n.getMessage('recentMarkersLabel');
-    document.getElementById('testPageButton').innerText = chrome.i18n.getMessage('testPageButton');
+    setHtml("#customSearchTooltipHint", "customSearchTooltipHint");
+    const csHeader = document.querySelector("#customSearchButtonsHeader");
+    if (csHeader) csHeader.innerText = chrome.i18n.getMessage("customSearchButtonsHeader") || "Search buttons";
+    const addTextFieldsEl = document.querySelector("#addActionButtonsForTextFields");
+    if (addTextFieldsEl) addTextFieldsEl.parentNode.parentNode.setAttribute('title', chrome.i18n.getMessage("disableForBetterPerformance"));
+    const liveTrEl = document.querySelector("#liveTranslation");
+    if (liveTrEl) liveTrEl.parentNode.parentNode.setAttribute('title', chrome.i18n.getMessage("disableForBetterPerformance"));
+    const recentMarkersEl = document.getElementById('recentMarkersLabel');
+    if (recentMarkersEl) recentMarkersEl.innerText = chrome.i18n.getMessage('recentMarkersLabel') || 'Recent highlights';
+    const testPageBtn = document.getElementById('testPageButton');
+    if (testPageBtn) testPageBtn.innerText = chrome.i18n.getMessage('testPageButton') || 'Test page';
     // document.getElementById('markerHintHeader').innerText = chrome.i18n.getMessage('markerHint');
 
     /// Change CTRL key label on macs
@@ -703,9 +720,11 @@ function generateCustomSearchButtonsList() {
         generateCustomSearchButtonsList();
 
         /// Increase max height of collapsible section
-        let customSearchConfigs = document.getElementById('customSearchTooltip');
-        let content = customSearchConfigs.nextElementSibling;
-        content.style.maxHeight = content.scrollHeight + "px";
+        let customSearchConfigs = document.getElementById('searchHeader') || document.getElementById('customSearchTooltip');
+        if (customSearchConfigs && customSearchConfigs.nextElementSibling) {
+            let content = customSearchConfigs.nextElementSibling;
+            content.style.maxHeight = content.scrollHeight + "px";
+        }
 
     };
     container.appendChild(addButton);
@@ -1027,6 +1046,7 @@ function refreshCacheStatsUI() {
 
 document.addEventListener('DOMContentLoaded', () => {
     refreshCacheStatsUI();
+    initDictionaryProvidersManager();
     initTechDictionaryManager();
 
     const clearBtn = document.getElementById('clearTranslationCacheBtn');
@@ -1066,6 +1086,257 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// ====================================
+// Dictionary Providers & Priority UI
+// ====================================
+
+const DEFAULT_DICT_PROVIDERS_UI = [
+    { id: 'tech_sqlite', name: 'Technical Dictionary (SQLite)', type: 'builtin', enabled: true },
+    { id: 'oxford', name: 'Oxford Languages', type: 'builtin', enabled: true },
+    { id: 'kbbi', name: 'KBBI (Wiktionary ID)', type: 'builtin', enabled: true },
+    { id: 'free_dict', name: 'Free Dictionary API', type: 'builtin', enabled: true },
+    { id: 'wiktionary', name: 'Wiktionary (EN)', type: 'builtin', enabled: true },
+    { id: 'wikipedia', name: 'Wikipedia', type: 'builtin', enabled: true },
+];
+
+const DICT_PROVIDER_PRESETS = {
+    custom_json: {
+        name: '',
+        url: '',
+        appId: '',
+        jsonPath: '',
+    },
+    freedictionaryapi: {
+        name: 'FreeDictionaryAPI.com',
+        url: 'https://freedictionaryapi.com/api/v1/entries/en/%s',
+        appId: '',
+        jsonPath: '',
+    },
+    oxford_official: {
+        name: 'Oxford Official API v2',
+        url: 'https://od-api-sandbox.oxforddictionaries.com/api/v2/entries/en-gb/%s',
+        appId: '',
+        jsonPath: '',
+    },
+    merriam_webster: {
+        name: 'Merriam-Webster Collegiate',
+        url: 'https://www.dictionaryapi.com/api/v3/references/collegiate/json/%s?key=%k',
+        appId: '',
+        jsonPath: '',
+    },
+    api_ninjas: {
+        name: 'API Ninjas Dictionary',
+        url: 'https://api.api-ninjas.com/v1/dictionary?word=%s',
+        appId: '',
+        jsonPath: '',
+    },
+};
+
+function mergeWithDefaultDictProviders(rawList) {
+    const builtins = new Set(DEFAULT_DICT_PROVIDERS_UI.map((p) => p.id));
+    const list = Array.isArray(rawList) ? rawList : [];
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        out.push({ ...item, enabled: item.enabled !== false });
+    }
+    for (const def of DEFAULT_DICT_PROVIDERS_UI) {
+        if (!seen.has(def.id)) out.push({ ...def });
+    }
+    return out.map((p) => (builtins.has(p.id) ? { ...p, type: 'builtin' } : p));
+}
+
+function initDictionaryProvidersManager() {
+    const section = document.getElementById('dictionarySection');
+    const container = document.getElementById('dictionaryProvidersContainer');
+    const presetEl = document.getElementById('dictProviderPreset');
+    const nameEl = document.getElementById('dictProviderName');
+    const urlEl = document.getElementById('dictProviderUrl');
+    const appIdEl = document.getElementById('dictProviderAppId');
+    const apiKeyEl = document.getElementById('dictProviderApiKey');
+    const jsonPathEl = document.getElementById('dictProviderJsonPath');
+    const addBtn = document.getElementById('addDictProviderBtn');
+    const resetBtn = document.getElementById('resetDictProvidersBtn');
+    const statusEl = document.getElementById('dictProvidersStatus');
+
+    if (!container) return;
+
+    let providersList = [];
+
+    function refreshSectionHeight() {
+        if (section && section.style.maxHeight) {
+            section.style.maxHeight = section.scrollHeight + 'px';
+        }
+    }
+
+    function setStatus(msg, isError = false) {
+        if (!statusEl) return;
+        statusEl.style.color = isError ? '#d9534f' : '#2e8b57';
+        statusEl.textContent = msg || '';
+        refreshSectionHeight();
+    }
+
+    function saveProviders() {
+        if (userConfigs) userConfigs.dictionaryProviders = providersList;
+        chrome.storage.local.set({ dictionaryProviders: providersList });
+    }
+
+    function renderProviders() {
+        container.innerHTML = '';
+        providersList.forEach((prov, idx) => {
+            const row = document.createElement('div');
+            row.className = 'dict-provider-row' + (prov.enabled === false ? ' is-disabled' : '');
+
+            const main = document.createElement('div');
+            main.className = 'dict-provider-main';
+
+            const rank = document.createElement('span');
+            rank.className = 'dict-provider-rank';
+            rank.textContent = String(idx + 1);
+            main.appendChild(rank);
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = prov.enabled !== false;
+            cb.title = 'Enable / disable provider';
+            cb.addEventListener('change', () => {
+                providersList[idx].enabled = cb.checked;
+                saveProviders();
+                renderProviders();
+            });
+            main.appendChild(cb);
+
+            const name = document.createElement('span');
+            name.className = 'dict-provider-name';
+            name.textContent = prov.name || prov.id;
+            if (prov.url) name.title = prov.url;
+            main.appendChild(name);
+
+            const badge = document.createElement('span');
+            badge.className = 'tech-dict-badge' + (prov.type === 'builtin' ? '' : ' tech-dict-badge-user');
+            badge.textContent = prov.type === 'builtin' ? 'Built-in' : 'Custom';
+            main.appendChild(badge);
+
+            const actions = document.createElement('div');
+            actions.className = 'dict-provider-actions';
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.textContent = '▲';
+            upBtn.title = 'Move up (higher priority)';
+            upBtn.disabled = idx === 0;
+            upBtn.addEventListener('click', () => {
+                if (idx === 0) return;
+                const tmp = providersList[idx - 1];
+                providersList[idx - 1] = providersList[idx];
+                providersList[idx] = tmp;
+                saveProviders();
+                renderProviders();
+            });
+            actions.appendChild(upBtn);
+
+            const downBtn = document.createElement('button');
+            downBtn.type = 'button';
+            downBtn.textContent = '▼';
+            downBtn.title = 'Move down (lower priority)';
+            downBtn.disabled = idx === providersList.length - 1;
+            downBtn.addEventListener('click', () => {
+                if (idx >= providersList.length - 1) return;
+                const tmp = providersList[idx + 1];
+                providersList[idx + 1] = providersList[idx];
+                providersList[idx] = tmp;
+                saveProviders();
+                renderProviders();
+            });
+            actions.appendChild(downBtn);
+
+            if (prov.type !== 'builtin') {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.textContent = '✕';
+                delBtn.title = 'Remove custom provider';
+                delBtn.addEventListener('click', () => {
+                    providersList.splice(idx, 1);
+                    saveProviders();
+                    renderProviders();
+                    setStatus(`Removed "${prov.name}".`);
+                });
+                actions.appendChild(delBtn);
+            }
+
+            row.appendChild(main);
+            row.appendChild(actions);
+            container.appendChild(row);
+        });
+        refreshSectionHeight();
+    }
+
+    chrome.storage.local.get(['dictionaryProviders'], (data) => {
+        providersList = mergeWithDefaultDictProviders(data && data.dictionaryProviders);
+        renderProviders();
+    });
+
+    if (presetEl) {
+        presetEl.addEventListener('change', () => {
+            const p = DICT_PROVIDER_PRESETS[presetEl.value];
+            if (!p) return;
+            if (presetEl.value !== 'custom_json') {
+                nameEl.value = p.name;
+                urlEl.value = p.url;
+                appIdEl.value = p.appId;
+                jsonPathEl.value = p.jsonPath;
+            }
+            refreshSectionHeight();
+        });
+    }
+
+    if (addBtn) {
+        addBtn.addEventListener('click', () => {
+            const name = (nameEl && nameEl.value.trim()) || '';
+            const url = (urlEl && urlEl.value.trim()) || '';
+            if (!name || !url) {
+                setStatus('Provider Name and URL template are required.', true);
+                return;
+            }
+            if (!/^https?:\/\//i.test(url)) {
+                setStatus('URL template must start with http:// or https://', true);
+                return;
+            }
+            const type = (presetEl && presetEl.value) || 'custom_json';
+            const newProv = {
+                id: `custom_${Date.now()}`,
+                name,
+                type,
+                url,
+                appId: (appIdEl && appIdEl.value.trim()) || '',
+                apiKey: (apiKeyEl && apiKeyEl.value.trim()) || '',
+                jsonPath: (jsonPathEl && jsonPathEl.value.trim()) || '',
+                enabled: true,
+            };
+            providersList.push(newProv);
+            saveProviders();
+            renderProviders();
+            nameEl.value = '';
+            urlEl.value = '';
+            if (appIdEl) appIdEl.value = '';
+            if (apiKeyEl) apiKeyEl.value = '';
+            if (jsonPathEl) jsonPathEl.value = '';
+            setStatus(`Added "${name}" to dictionary providers.`);
+        });
+    }
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            providersList = DEFAULT_DICT_PROVIDERS_UI.map((p) => ({ ...p }));
+            saveProviders();
+            renderProviders();
+            setStatus('Restored default provider order.');
+        });
+    }
+}
 
 // ====================================
 // Technical Dictionary (SQLite) Manager
