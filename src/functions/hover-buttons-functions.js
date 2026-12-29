@@ -197,6 +197,9 @@ function createHoverPanelForButton(
         cancelTimers();
         if (!force && panel._isPinned) return;
         panel._isPinned = false;
+        if (typeof panel._disconnectStream === 'function') {
+            try { panel._disconnectStream(); } catch (_) {}
+        }
         if (button) {
             button.classList.remove('highlighted-popup-button');
             button.classList.remove('higher-z-index');

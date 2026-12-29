@@ -387,6 +387,55 @@ function addHoverLinkTooltipButton(label, icon, url, isFirstButton = false, icon
     tooltip.appendChild(wrapper);
     return wrapper;
 }
+
+function addHoverPopupTooltipButton(label, icon, onTriggerClick, isFirstButton = false, iconOpacity) {
+    /// Non-redirecting popup trigger button: hover opens preview, click pins & fans out all sources
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute(
+        'class',
+        isFirstButton || configs.showButtonBorders == false
+            ? 'selection-popup-button selecton-hover-btn-wrapper'
+            : 'selection-popup-button selecton-hover-btn-wrapper button-with-border'
+    );
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    triggerBtn.className = 'selecton-link-trigger selecton-popup-trigger-btn';
+
+    if (label && icon) {
+        if (configs.buttonsStyle == 'onlyicon' && configs.showButtonLabelOnHover)
+            triggerBtn.setAttribute('title', label);
+
+        if (addButtonIcons)
+            triggerBtn.appendChild(createImageIconForButton(icon, configs.buttonsStyle == 'onlyicon' ? '' : label, false, iconOpacity));
+        else
+            triggerBtn.textContent = label;
+    }
+
+    const handlePress = (e) => {
+        if (e.button !== 0 && e.type !== 'click') return;
+        e.stopPropagation();
+        e.preventDefault();
+    };
+    triggerBtn.onmousedown = handlePress;
+    triggerBtn.onmouseup = handlePress;
+    triggerBtn.onclick = function (e) {
+        e.stopPropagation();
+        e.preventDefault();
+        if (typeof wrapper._onTriggerClick === 'function') {
+            wrapper._onTriggerClick(e);
+        } else if (typeof onTriggerClick === 'function') {
+            onTriggerClick(e);
+        }
+    };
+
+    wrapper.appendChild(triggerBtn);
+    wrapper._triggerEl = triggerBtn;
+    wrapper._onTriggerClick = onTriggerClick;
+
+    tooltip.appendChild(wrapper);
+    return wrapper;
+}
 function mouseMoveToHideListener(mouseMoveEvent) {
     if (tooltipIsShown == false || configs.hideTooltipWhenCursorMovesAway == false || floatingTooltipTop || floatingTooltipBottom) {
         window.removeEventListener('mousemove', mouseMoveToHideListener);

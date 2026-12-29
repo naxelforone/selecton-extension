@@ -85,6 +85,144 @@ export function getProviderOrderSignature(providers) {
     .join(',');
 }
 
+const SHORT_LABELS = {
+  tech_sqlite: 'Tech DB',
+  oxford: 'Oxford',
+  kbbi: 'KBBI',
+  free_dict: 'Free Dict',
+  wiktionary: 'Wiktionary',
+  wikipedia: 'Wikipedia',
+  translate: 'Translate',
+  google_tr: 'Google',
+  mymemory: 'MyMemory',
+  local_ai: 'Local AI',
+};
+
+export function getProviderShortLabel(provider) {
+  if (!provider) return 'Source';
+  const id = typeof provider === 'string' ? provider : String(provider.id || '');
+  if (SHORT_LABELS[id]) return SHORT_LABELS[id];
+  const rawName = typeof provider === 'object' ? String(provider.name || id) : id;
+  const trimmed = rawName.trim();
+  if (!trimmed) return 'Custom';
+  return trimmed.length > 14 ? `${trimmed.slice(0, 13)}…` : trimmed;
+}
+
+/**
+ * Fires all taskRunners simultaneously with per-task AbortControllers.
+ * - Resolves immediately when slot `i` hits AND every slot `< i` has missed, aborting slower lower-priority slots.
+ * - If a higher-priority slot stalls past `hedgeDelayMs` while a lower-priority slot has already hit,
+ *   resolves with the best available hit and aborts remaining pending slots.
+ */
+export function raceProvidersByPriority(taskRunners, { hedgeDelayMs = 900, parentSignal = null } = {}) {
+  const runners = Array.isArray(taskRunners) ? taskRunners : [];
+  if (runners.length === 0) return Promise.resolve(null);
+  if (parentSignal && parentSignal.aborted) return Promise.resolve(null);
+
+  return new Promise((resolve) => {
+    const n = runners.length;
+    const status = new Array(n).fill('pending'); // 'pending' | 'hit' | 'miss'
+    const results = new Array(n).fill(null);
+    const controllers = runners.map(() => new AbortController());
+    let settled = false;
+    let hedgeTimer = null;
+
+    function abortAll(exceptIdx = -1) {
+      for (let i = 0; i < controllers.length; i += 1) {
+        if (i === exceptIdx) continue;
+        try {
+          controllers[i].abort();
+        } catch (_) {}
+      }
+    }
+
+    function onParentAbort() {
+      if (settled) return;
+      settled = true;
+      if (hedgeTimer) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = null;
+      }
+      abortAll();
+      resolve(null);
+    }
+
+    if (parentSignal) {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+
+    function finish(idx) {
+      if (settled) return;
+      settled = true;
+      if (hedgeTimer) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = null;
+      }
+      if (parentSignal) {
+        parentSignal.removeEventListener('abort', onParentAbort);
+      }
+      if (idx >= 0) {
+        abortAll(idx);
+        resolve({ id: runners[idx].id, result: results[idx], index: idx });
+      } else {
+        abortAll();
+        resolve(null);
+      }
+    }
+
+    function findBestHit() {
+      for (let i = 0; i < n; i += 1) {
+        if (status[i] === 'hit') return i;
+      }
+      return -1;
+    }
+
+    function checkResolve() {
+      if (settled) return;
+      for (let i = 0; i < n; i += 1) {
+        if (status[i] === 'pending') {
+          // A higher-priority slot is still pending; schedule hedge fallback if any lower slot already hit
+          if (!hedgeTimer && findBestHit() >= 0) {
+            hedgeTimer = setTimeout(() => {
+              hedgeTimer = null;
+              const best = findBestHit();
+              if (best >= 0) finish(best);
+            }, hedgeDelayMs);
+          }
+          return;
+        }
+        if (status[i] === 'hit') {
+          // Every slot before `i` has already missed — slot `i` is the exact priority winner!
+          finish(i);
+          return;
+        }
+      }
+      // Every slot missed
+      finish(-1);
+    }
+
+    runners.forEach((task, idx) => {
+      Promise.resolve()
+        .then(() => task.run(controllers[idx].signal))
+        .then((res) => {
+          if (settled) return;
+          if (res) {
+            status[idx] = 'hit';
+            results[idx] = res;
+          } else {
+            status[idx] = 'miss';
+          }
+          checkResolve();
+        })
+        .catch(() => {
+          if (settled) return;
+          status[idx] = 'miss';
+          checkResolve();
+        });
+    });
+  });
+}
+
 export function parseOxfordLanguagesResponse(json, fallbackWord = '') {
   if (!json || typeof json !== 'object') return null;
   const defsArray = Array.isArray(json.definitions) ? json.definitions : [];

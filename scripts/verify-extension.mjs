@@ -9,6 +9,8 @@ import {
   parseCustomProviderResponse,
   resolveProviderOrder,
   buildCustomProviderRequest,
+  getProviderShortLabel,
+  raceProvidersByPriority,
 } from '../src/background/dict-providers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -436,3 +438,64 @@ assert.ok(backgroundJs.includes('Oxford Languages'), 'background.js must include
 assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
 
 console.log('✓ Dictionary-first flow, Oxford Languages, custom providers, priority & compact UI checks passed');
+
+// 9. Verify parallel priority racer, abort behavior, hedge fallback, and streaming multi-source assets
+assert.equal(getProviderShortLabel({ id: 'oxford' }), 'Oxford');
+assert.equal(getProviderShortLabel({ id: 'tech_sqlite' }), 'Tech DB');
+assert.equal(getProviderShortLabel({ id: 'custom_1', name: 'VeryLongDictionaryName' }), 'VeryLongDicti…');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Case A: #1 hits fast -> returns #1 and aborts #2
+let aborted2 = false;
+const raceA = await raceProvidersByPriority([
+  { id: 'p1', run: async () => { await sleep(10); return 'one'; } },
+  {
+    id: 'p2',
+    run: (sig) => new Promise((resolve) => {
+      sig.addEventListener('abort', () => { aborted2 = true; resolve(null); });
+      setTimeout(() => resolve('two'), 200);
+    }),
+  },
+], { hedgeDelayMs: 120 });
+assert.equal(raceA.id, 'p1');
+assert.equal(raceA.result, 'one');
+assert.equal(aborted2, true, 'expected lower-priority slot to be aborted when #1 wins');
+
+// Case B: #1 misses -> already-running #2 wins cleanly
+const raceB = await raceProvidersByPriority([
+  { id: 'p1', run: async () => { await sleep(20); return null; } },
+  { id: 'p2', run: async () => { await sleep(10); return 'two'; } },
+], { hedgeDelayMs: 120 });
+assert.equal(raceB.id, 'p2');
+assert.equal(raceB.result, 'two');
+
+// Case C: #1 stalls past hedgeDelayMs while #2 already hit -> hedge picks #2 and aborts #1
+let aborted1 = false;
+const raceC = await raceProvidersByPriority([
+  {
+    id: 'p1',
+    run: (sig) => new Promise((resolve) => {
+      sig.addEventListener('abort', () => { aborted1 = true; resolve(null); });
+      setTimeout(() => resolve('one-late'), 500);
+    }),
+  },
+  { id: 'p2', run: async () => { await sleep(10); return 'two-fast'; } },
+], { hedgeDelayMs: 40 });
+assert.equal(raceC.id, 'p2');
+assert.equal(raceC.result, 'two-fast');
+assert.equal(aborted1, true, 'expected stalled #1 slot to be aborted after hedge fallback');
+
+assert.ok(contentJs.includes('selecton-lookup-stream'), 'content.js must include streaming port name');
+assert.ok(contentJs.includes('selecton-source-tabs'), 'content.js must include source tabs UI');
+assert.ok(contentJs.includes('addHoverPopupTooltipButton'), 'content.js must include non-redirect popup button');
+assert.ok(contentJs.includes('localOnly'), 'content.js must use localOnly speculative prefetch');
+assert.ok(contentJs.includes('selecton-link-trigger'), 'content.js must keep selecton-link-trigger class');
+assert.ok(backgroundJs.includes('selecton-lookup-stream'), 'background.js must include streaming port name');
+assert.ok(backgroundJs.includes('onConnect'), 'background.js must wire chrome.runtime.onConnect');
+assert.ok(backgroundJs.includes('AbortController'), 'background.js must use AbortController');
+assert.ok(indexCss.includes('selecton-source-tabs'), 'index.css must style selecton-source-tabs');
+assert.ok(indexCss.includes('selecton-source-pill'), 'index.css must style selecton-source-pill');
+assert.ok(!backgroundJs.includes('window.open('), 'background.js must NOT contain window.open(');
+
+console.log('✓ Parallel priority race, hedge abort, non-redirect buttons & streaming multi-source pills verified');

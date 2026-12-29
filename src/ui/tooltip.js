@@ -362,6 +362,9 @@ function hideTooltip(animated = true) {
 
         for (let i = 0; i < entities.length; i++) {
             const el = entities[i];
+            if (typeof el._disconnectStream === 'function') {
+                try { el._disconnectStream(); } catch (_) {}
+            }
             if (el._selectonResizeObserver) {
                 try { el._selectonResizeObserver.disconnect(); } catch (_) {}
                 el._selectonResizeObserver = null;

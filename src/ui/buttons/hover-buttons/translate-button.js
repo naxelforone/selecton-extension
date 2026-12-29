@@ -6,6 +6,34 @@ function isLikelySingleWordForDict(text) {
     return core.length >= 2 && !/\d/.test(core);
 }
 
+function getShortLabelForSource(sourceName) {
+    const s = String(sourceName || '').toLowerCase();
+    if (s.includes('sqlite') || s.includes('tech db')) return 'Tech DB';
+    if (s.includes('oxford')) return 'Oxford';
+    if (s.includes('kbbi') || s.includes('wiktionary id')) return 'KBBI';
+    if (s.includes('free dict')) return 'Free Dict';
+    if (s.includes('wiktionary')) return 'Wiktionary';
+    if (s.includes('wikipedia')) return 'Wikipedia';
+    if (s.includes('mymemory')) return 'MyMemory';
+    if (s.includes('local ai')) return 'Local AI';
+    if (s.includes('google') || s.includes('translate')) return 'Translate';
+    const trimmed = String(sourceName || 'Source').trim();
+    return trimmed.length > 14 ? `${trimmed.slice(0, 13)}…` : trimmed;
+}
+
+function getCanonicalSourceId(sourceName) {
+    const s = String(sourceName || '').toLowerCase();
+    if (s.includes('sqlite') || s.includes('tech db')) return 'tech_sqlite';
+    if (s.includes('oxford')) return 'oxford';
+    if (s.includes('kbbi') || s.includes('wiktionary id')) return 'kbbi';
+    if (s.includes('free dict')) return 'free_dict';
+    if (s.includes('wiktionary')) return 'wiktionary';
+    if (s.includes('wikipedia')) return 'wikipedia';
+    if (s.includes('mymemory')) return 'mymemory';
+    if (s.includes('local ai')) return 'local_ai';
+    return getShortLabelForSource(sourceName).toLowerCase().replace(/\s+/g, '_');
+}
+
 function renderDictionarySection(container, dictionary, options = {}) {
     if (!dictionary || !Array.isArray(dictionary.meanings) || dictionary.meanings.length === 0) return;
 
@@ -103,10 +131,363 @@ function renderDictionarySection(container, dictionary, options = {}) {
     container.appendChild(section);
 }
 
+function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
+    const { word, mode, getPayload, mySessionId } = config;
+    const noTranslationLabel = chrome.i18n.getMessage('noTranslationFound') ?? 'No translation found';
+    const noDefinitionLabel = chrome.i18n.getMessage('noDefinitionFound') ?? 'No definition found';
+
+    const resultsMap = new Map();
+    let orderMeta = [];
+    let activeId = null;
+    let userPickedTab = false;
+    let isStreaming = false;
+    let activePort = null;
+
+    function disconnectStream() {
+        isStreaming = false;
+        if (activePort) {
+            const p = activePort;
+            activePort = null;
+            try { p.disconnect(); } catch (_) {}
+        }
+    }
+
+    panel._disconnectStream = disconnectStream;
+
+    function getOrderedResults() {
+        const items = Array.from(resultsMap.values());
+        items.sort((a, b) => (a.priority ?? 500) - (b.priority ?? 500));
+        return items;
+    }
+
+    function pickBestActive() {
+        const items = getOrderedResults();
+        if (items.length === 0) return null;
+        if (activeId && resultsMap.has(activeId) && userPickedTab) {
+            return resultsMap.get(activeId);
+        }
+        activeId = items[0].id;
+        return items[0];
+    }
+
+    function findSecondaryTranslation() {
+        for (const item of resultsMap.values()) {
+            if (item.kind === 'translation' && item.data && item.data.translation) {
+                const tr = item.data.translation;
+                if (tr.replaceAll(' ', '').toLowerCase() !== word.replaceAll(' ', '').toLowerCase()) {
+                    return tr;
+                }
+            }
+        }
+        return '';
+    }
+
+    function renderActiveStreamView() {
+        if (!panel || !panel.isConnected || mySessionId !== tooltipSessionId) return;
+
+        const ordered = getOrderedResults();
+        const active = pickBestActive();
+
+        panel.innerText = '';
+        panel.classList.add('selecton-hover-panel-content');
+        panel.style.padding = '0';
+
+        // Header bar
+        const header = document.createElement('div');
+        header.className = 'selecton-hover-panel-header';
+
+        const titleWrap = document.createElement('span');
+        if (active) {
+            if (active.kind === 'dictionary') {
+                titleWrap.textContent = (active.data && active.data.source) || active.label;
+            } else {
+                const srcL = active.data && active.data.srcLang ? ` · ${active.data.srcLang}` : '';
+                titleWrap.textContent = ((active.data && active.data.provider) || active.label) + srcL;
+            }
+        } else {
+            titleWrap.textContent = isStreaming
+                ? (mode === 'dictionary' ? 'Searching all sources…' : 'Querying sources…')
+                : (mode === 'dictionary' ? 'Dictionary' : 'Translate');
+        }
+        header.appendChild(titleWrap);
+
+        const actions = document.createElement('span');
+        actions.className = 'selecton-panel-actions';
+
+        if (active && active.cached) {
+            const badge = document.createElement('span');
+            badge.className = 'selecton-panel-badge';
+            badge.textContent = '⚡';
+            badge.title = 'From cache';
+            actions.appendChild(badge);
+        }
+
+        const copyPayload = active
+            ? (active.kind === 'dictionary'
+                ? (active.data?.idGloss || active.data?.meanings?.[0]?.definitions?.[0] || '')
+                : (active.data?.translation || ''))
+            : '';
+
+        if (copyPayload) {
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'selecton-panel-action-btn';
+            copyBtn.textContent = 'Copy';
+            copyBtn.title = 'Copy result';
+            copyBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+            copyBtn.onmouseup = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                try {
+                    copyManuallyToClipboard(copyPayload);
+                    copyBtn.textContent = '✓ Copied';
+                    setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 900);
+                } catch (_) {}
+            };
+            actions.appendChild(copyBtn);
+        }
+
+        const sourceUrl = active && active.kind === 'dictionary' && active.data && active.data.sourceUrl;
+        if (sourceUrl) {
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'selecton-panel-action-btn';
+            openBtn.textContent = '↗';
+            openBtn.title = `Open ${active.data.source || 'source'}`;
+            openBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+            openBtn.onmouseup = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                try {
+                    chrome.runtime.sendMessage({ type: 'selecton-open-new-tab', url: sourceUrl, focused: true });
+                } catch (_) {}
+            };
+            actions.appendChild(openBtn);
+        }
+
+        header.appendChild(actions);
+        panel.appendChild(header);
+
+        // Multi-source pill bar (shown whenever streaming or multiple sources arrived)
+        if (ordered.length > 1 || (isStreaming && ordered.length >= 1)) {
+            const tabsBar = document.createElement('div');
+            tabsBar.className = 'selecton-source-tabs';
+
+            for (const item of ordered) {
+                const pill = document.createElement('button');
+                pill.type = 'button';
+                pill.className = 'selecton-source-pill' + (active && item.id === active.id ? ' is-active' : '');
+                pill.textContent = item.label;
+                pill.title = item.kind === 'dictionary'
+                    ? ((item.data && item.data.source) || item.label)
+                    : ((item.data && item.data.provider) || item.label);
+                pill.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+                pill.onmouseup = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    activeId = item.id;
+                    userPickedTab = true;
+                    renderActiveStreamView();
+                };
+                tabsBar.appendChild(pill);
+            }
+
+            if (isStreaming) {
+                const loader = document.createElement('span');
+                loader.className = 'selecton-source-loading';
+                loader.textContent = '⋯';
+                loader.title = 'Waiting for remaining providers';
+                tabsBar.appendChild(loader);
+            }
+
+            panel.appendChild(tabsBar);
+        }
+
+        // Body content
+        const container = document.createElement('div');
+        container.className = 'selecton-hover-panel-container';
+
+        if (!active) {
+            container.textContent = isStreaming
+                ? (mode === 'dictionary' ? `${chrome.i18n.getMessage('searchingDefinitions') ?? 'Searching'}…` : `${chrome.i18n.getMessage('translating') ?? 'Translating'}…`)
+                : (mode === 'dictionary' ? noDefinitionLabel : noTranslationLabel);
+        } else if (active.kind === 'dictionary') {
+            const dict = active.data;
+            const headrow = document.createElement('div');
+            headrow.className = 'selecton-dict-headrow';
+
+            const wordEl = document.createElement('span');
+            wordEl.className = 'selecton-dict-word';
+            wordEl.textContent = dict.word || word;
+            headrow.appendChild(wordEl);
+
+            const inlineGloss = (dict.idGloss && active.fromTechDb) ? dict.idGloss : findSecondaryTranslation();
+            if (inlineGloss) {
+                const inlineTrans = document.createElement('span');
+                inlineTrans.className = 'selecton-dict-inline-trans';
+                inlineTrans.textContent = `→ ${inlineGloss}`;
+                headrow.appendChild(inlineTrans);
+            }
+
+            container.appendChild(headrow);
+            renderDictionarySection(container, dict, { compact: true });
+        } else {
+            const trText = active.data && active.data.translation ? active.data.translation : '';
+            const trEl = document.createElement('div');
+            trEl.className = 'selecton-live-translation';
+            trEl.textContent = trText || noTranslationLabel;
+            container.appendChild(trEl);
+        }
+
+        panel.appendChild(container);
+        if (panel._reposition) {
+            requestAnimationFrame(() => panel._reposition());
+        }
+    }
+
+    function seedInitialResult(res) {
+        if (!res || !res.ok) return;
+        if (res.dictionary) {
+            const srcLabel = getShortLabelForSource(res.dictionary.source || res.provider);
+            const id = getCanonicalSourceId(res.dictionary.source || res.provider);
+            resultsMap.set(id, {
+                id,
+                label: srcLabel,
+                kind: 'dictionary',
+                priority: res.fromTechDb ? 0 : 10,
+                cached: Boolean(res.cached),
+                fromTechDb: Boolean(res.fromTechDb),
+                data: res.dictionary,
+            });
+        }
+        if (res.translation && res.translation.replaceAll(' ', '').toLowerCase() !== word.replaceAll(' ', '').toLowerCase()) {
+            resultsMap.set('translate', {
+                id: 'translate',
+                label: 'Translate',
+                kind: 'translation',
+                priority: res.dictionary ? 900 : 10,
+                cached: Boolean(res.cached),
+                fromTechDb: false,
+                data: {
+                    translation: res.translation,
+                    srcLang: res.srcLang || '',
+                    provider: res.provider || 'Google Translate',
+                },
+            });
+        }
+    }
+
+    function startFanout() {
+        if (mySessionId !== tooltipSessionId || !panel.isConnected) return;
+        disconnectStream();
+        isStreaming = true;
+        userPickedTab = false;
+        renderActiveStreamView();
+
+        let port;
+        try {
+            port = chrome.runtime.connect({ name: 'selecton-lookup-stream' });
+        } catch (_) {
+            isStreaming = false;
+            renderActiveStreamView();
+            return;
+        }
+        activePort = port;
+
+        port.onMessage.addListener((msg) => {
+            if (mySessionId !== tooltipSessionId || port !== activePort || !msg) return;
+            if (msg.type === 'meta' && Array.isArray(msg.order)) {
+                orderMeta = msg.order;
+                // Align any pre-seeded result priorities with canonical backend order
+                for (const m of orderMeta) {
+                    if (resultsMap.has(m.id)) {
+                        resultsMap.get(m.id).priority = m.priority;
+                    }
+                }
+            } else if (msg.type === 'result' && msg.id && msg.data) {
+                resultsMap.set(msg.id, {
+                    id: msg.id,
+                    label: msg.label || msg.id,
+                    kind: msg.kind || 'dictionary',
+                    priority: typeof msg.priority === 'number' ? msg.priority : 500,
+                    cached: Boolean(msg.cached),
+                    fromTechDb: Boolean(msg.fromTechDb),
+                    data: msg.data,
+                });
+                renderActiveStreamView();
+            } else if (msg.type === 'done') {
+                isStreaming = false;
+                renderActiveStreamView();
+                disconnectStream();
+            }
+        });
+
+        port.onDisconnect.addListener(() => {
+            if (port === activePort) {
+                activePort = null;
+                isStreaming = false;
+                if (panel.isConnected && mySessionId === tooltipSessionId) {
+                    renderActiveStreamView();
+                }
+            }
+        });
+
+        try {
+            port.postMessage({
+                type: 'start_fanout',
+                payload: {
+                    ...getPayload(),
+                    mode,
+                },
+            });
+        } catch (_) {
+            disconnectStream();
+            renderActiveStreamView();
+        }
+    }
+
+    if (triggerWrapper) {
+        triggerWrapper._onTriggerClick = () => {
+            if (panel._isVisible && panel._isPinned) {
+                panel._hide(true);
+            } else {
+                panel._revealAndPin();
+                startFanout();
+            }
+        };
+    }
+
+    panel._seedInitialResult = seedInitialResult;
+    panel._startFanout = startFanout;
+
+    return { seedInitialResult, startFanout, disconnectStream };
+}
+
+function buildTranslatePayload(word, sourceLang, targetLang, extra = {}) {
+    return {
+        text: word,
+        sourceLang,
+        targetLang,
+        isSingleWord: isLikelySingleWordForDict(word),
+        dictionaryLookupForSingleWord: configs.dictionaryLookupForSingleWord !== false,
+        dictionaryWordsAmount: Number(configs.dictionaryButtonWordsAmount) || 1,
+        dictionaryProviders: configs.dictionaryProviders,
+        maxChars: configs.dictionaryButtonResponseCharsAmount ?? 350,
+        techDictionaryEnabled: configs.techDictionaryEnabled !== false,
+        translationCacheEnabled: configs.translationCacheEnabled !== false,
+        translationCacheMaxEntries: configs.translationCacheMaxEntries || 2000,
+        localAiEnabled: configs.localAiEnabled !== false,
+        localAiProvider: configs.localAiProvider || 'auto',
+        localAiEndpoint: configs.localAiEndpoint || 'http://127.0.0.1:11434',
+        localAiModel: configs.localAiModel || 'qwen2.5:1.5b',
+        localAiFallbackTimeoutMs: configs.localAiFallbackTimeoutMs || 1200,
+        ...extra,
+    };
+}
+
 function addTranslateButton(onFinish, selectionLength, wordsCount, options = {}) {
     const mySessionId = tooltipSessionId;
     const textSnapshot = selectedText;
-    let detectedLang = undefined;
 
     // Show Translate button IMMEDIATELY without blocking on chrome.i18n.detectLanguage!
     const translateButton = setRegularTranslateButton(
@@ -118,33 +499,23 @@ function addTranslateButton(onFinish, selectionLength, wordsCount, options = {})
         options
     );
 
-    // Run language detection asynchronously in background
+    // Run language detection asynchronously in background (for info panel / hide rule only — no redirect href needed)
     try {
         if (chrome.i18n && chrome.i18n.detectLanguage) {
             chrome.i18n.detectLanguage(textSnapshot, (result) => {
                 if (mySessionId !== tooltipSessionId || !translateButton || !translateButton.isConnected) return;
                 const langs = result && result.languages;
                 if (langs && langs.length > 0) {
-                    detectedLang = langs[0].language;
+                    const detectedLang = langs[0].language;
                     if (configs.showInfoPanel && result.isReliable && !configs.verticalLayoutTooltip && infoPanel && infoPanel.isConnected) {
                         if (!infoPanel.innerText.includes(`· ${detectedLang}`)) {
                             infoPanel.innerText += ` · ${detectedLang}`;
                         }
                     }
 
-                    // Update click-out URL with detected language
-                    const target = (detectedLang === configs.languageToTranslate && !configs.hideTranslateButtonForUserLanguage)
-                        ? 'en'
-                        : configs.languageToTranslate;
-                    const nextUrl = returnTranslateUrl(textSnapshot, target, detectedLang);
-                    if (translateButton.setHref) translateButton.setHref(nextUrl);
-                    else translateButton.href = nextUrl;
-
-                    // Respect hideTranslateButtonForUserLanguage only when NOT auto-opened by Ctrl+Space
                     const userBaseLang = String(configs.languageToTranslate || 'en').split(/[-_]/)[0].toLowerCase();
                     const detBaseLang = String(detectedLang || '').split(/[-_]/)[0].toLowerCase();
                     if (!options.autoOpenTranslate && configs.hideTranslateButtonForUserLanguage && result.isReliable && detBaseLang === userBaseLang && !isLikelySingleWordForDict(textSnapshot)) {
-                        // Hide button cleanly only for clear same-language multi-word phrases
                         if (activeTranslatePanelController && activeTranslatePanelController._isPinned) return;
                         translateButton.style.display = 'none';
                         if (typeof clampTooltipToViewport === 'function') clampTooltipToViewport();
@@ -162,13 +533,9 @@ function addTranslateButton(onFinish, selectionLength, wordsCount, options = {})
 
 function setRegularTranslateButton(languageOfSelectedText, selectionLength, wordsCount, textSnapshot, mySessionId, options = {}) {
     const textToUse = textSnapshot || selectedText;
-    const translateUrl = (languageOfSelectedText === configs.languageToTranslate && !configs.hideTranslateButtonForUserLanguage)
-        ? returnTranslateUrl(textToUse, 'en', languageOfSelectedText)
-        : returnTranslateUrl(textToUse, configs.languageToTranslate, languageOfSelectedText);
-
-    const translateButton = typeof addHoverLinkTooltipButton === 'function'
-        ? addHoverLinkTooltipButton(translateLabel, translateButtonIcon, translateUrl)
-        : addLinkTooltipButton(translateLabel, translateButtonIcon, translateUrl);
+    const translateButton = typeof addHoverPopupTooltipButton === 'function'
+        ? addHoverPopupTooltipButton(translateLabel, translateButtonIcon, null)
+        : addLinkTooltipButton(translateLabel, translateButtonIcon, returnTranslateUrl(textToUse, configs.languageToTranslate, languageOfSelectedText));
     translateButton.setAttribute('id', 'selecton-translate-button');
 
     const wantLive = configs.liveTranslation && selectionLength < 500;
@@ -178,8 +545,8 @@ function setRegularTranslateButton(languageOfSelectedText, selectionLength, word
         if (configs.translateSingleWordsImmediately && wordsCount === 1 && !/[:\/"'']/.test(textToUse) && !wantAutoOpen) {
             fetchTranslationFast(textToUse, 'auto', configs.languageToTranslate, null, translateButton, true, mySessionId);
         } else {
-            // Remove native browser tooltip so black "Translate" box never covers the translation panel
             translateButton.removeAttribute('title');
+            if (translateButton._triggerEl) translateButton._triggerEl.removeAttribute('title');
             if (translateButton._linkEl) translateButton._linkEl.removeAttribute('title');
             const panel = setLiveTranslateOnHoverButton(
                 textToUse,
@@ -200,9 +567,10 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
     let requestPromise = null;
     let rendered = false;
     const hoverDelay = configs.delayToRevealTranslateTooltip ?? 180;
+    let streamCtrl = null;
 
     function ensureFetched() {
-        if (!requestPromise) {
+        if (!requestPromise && !(streamCtrl && liveTranslationPanel._isPinned)) {
             rendered = true;
             requestPromise = fetchTranslationFast(
                 word,
@@ -211,7 +579,8 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
                 liveTranslationPanel,
                 translateButton,
                 false,
-                mySessionId
+                mySessionId,
+                streamCtrl
             );
         }
         return requestPromise;
@@ -221,7 +590,7 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
         translateButton,
         `<div class="selecton-hover-panel-container">${chrome.i18n.getMessage('translating') ?? 'Translating'}...</div>`,
         () => {
-            if (!rendered) {
+            if (!rendered && !liveTranslationPanel._isPinned) {
                 ensureFetched();
             }
         },
@@ -236,23 +605,41 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
     liveTranslationPanel._isSingleWordCard = isLikelySingleWordForDict(word);
     translateButton.appendChild(liveTranslationPanel);
 
-    // Speculative prefetch for words & short phrases so hover / Tab feels instant!
+    streamCtrl = attachStreamingMultiSourceSupport(liveTranslationPanel, translateButton, {
+        word,
+        mode: 'translate',
+        mySessionId,
+        getPayload: () => buildTranslatePayload(word, sourceLang, targetLang),
+    });
+
+    // Local-only speculative prefetch (SQLite + WASM LRU cache — zero wasted network calls!)
     if (configs.prefetchTranslation && word.length <= 150 && !autoOpen) {
         setTimeout(() => {
-            if (mySessionId === tooltipSessionId && !requestPromise) {
-                ensureFetched();
+            if (mySessionId === tooltipSessionId && !requestPromise && !liveTranslationPanel._isPinned) {
+                chrome.runtime.sendMessage(
+                    { type: 'translate_fast', payload: buildTranslatePayload(word, sourceLang, targetLang, { localOnly: true }) },
+                    (res) => {
+                        if (mySessionId !== tooltipSessionId || !liveTranslationPanel.isConnected) return;
+                        if (!chrome.runtime.lastError && res && res.ok) {
+                            rendered = true;
+                            requestPromise = Promise.resolve(res);
+                            streamCtrl.seedInitialResult(res);
+                            renderTranslationCard(res, word, liveTranslationPanel, translateButton, false);
+                        }
+                    }
+                );
             }
-        }, 40);
+        }, 30);
     }
 
-    // Immediate open & pin when invoked via Tab or "Display translate immediately"
-    // Start fetch immediately so cached entries resolve BEFORE the card even paints!
+    // Immediate open & pin when invoked via Tab / Ctrl+Space or "Display translate immediately"
     if (autoOpen) {
-        ensureFetched();
+        rendered = true;
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
                 if (mySessionId !== tooltipSessionId || !liveTranslationPanel.isConnected) return;
                 liveTranslationPanel._revealAndPin();
+                streamCtrl.startFanout();
             });
         });
     }
@@ -281,7 +668,7 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
 
     if (showResultInButton) {
         if (usefulTranslation) {
-            const targetRoot = translateButton._linkEl || translateButton;
+            const targetRoot = translateButton._triggerEl || translateButton._linkEl || translateButton;
             const span = targetRoot.querySelector('span') || targetRoot;
             span.innerText = usefulTranslation;
             span.classList.add('selecton-live-translation');
@@ -297,7 +684,6 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     liveTranslationPanel.classList.add('selecton-hover-panel-content');
     liveTranslationPanel.style.padding = '0';
 
-    // Header with provider, language, cached badge, and inline Copy button
     const header = document.createElement('div');
     header.className = 'selecton-hover-panel-header';
 
@@ -324,22 +710,34 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         copyBtn.className = 'selecton-panel-action-btn';
         copyBtn.textContent = 'Copy';
         copyBtn.title = usefulTranslation ? 'Copy translation' : 'Copy definition';
-        copyBtn.onmousedown = (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-        };
+        copyBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
         copyBtn.onmouseup = (e) => {
             e.stopPropagation();
             e.preventDefault();
             try {
                 copyManuallyToClipboard(copyPayload);
                 copyBtn.textContent = '✓ Copied';
-                setTimeout(() => {
-                    if (copyBtn.isConnected) copyBtn.textContent = 'Copy';
-                }, 900);
+                setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 900);
             } catch (_) {}
         };
         actions.appendChild(copyBtn);
+    }
+
+    if (isDictFirst && res.dictionary && res.dictionary.sourceUrl) {
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'selecton-panel-action-btn';
+        openBtn.textContent = '↗';
+        openBtn.title = `Open ${res.dictionary.source || 'source'}`;
+        openBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+        openBtn.onmouseup = (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            try {
+                chrome.runtime.sendMessage({ type: 'selecton-open-new-tab', url: res.dictionary.sourceUrl, focused: true });
+            } catch (_) {}
+        };
+        actions.appendChild(openBtn);
     }
 
     header.appendChild(actions);
@@ -348,7 +746,6 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     container.className = 'selecton-hover-panel-container';
 
     if (isDictFirst) {
-        // Compact dictionary-first headrow: headword + optional inline translation on one line
         const headrow = document.createElement('div');
         headrow.className = 'selecton-dict-headrow';
 
@@ -378,7 +775,6 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         }
     }
 
-    // Always keep the quiet metadata header cleanly at the top of the card
     liveTranslationPanel.appendChild(header);
     liveTranslationPanel.appendChild(container);
 
@@ -387,31 +783,22 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     }
 }
 
-function fetchTranslationFast(word, sourceLang, targetLang, liveTranslationPanel, translateButton, showResultInButton = false, mySessionId = tooltipSessionId) {
+function fetchTranslationFast(word, sourceLang, targetLang, liveTranslationPanel, translateButton, showResultInButton = false, mySessionId = tooltipSessionId, streamCtrl = null) {
     return new Promise((resolve) => {
-        const payload = {
-            text: word,
-            sourceLang,
-            targetLang,
-            isSingleWord: isLikelySingleWordForDict(word),
-            dictionaryLookupForSingleWord: configs.dictionaryLookupForSingleWord !== false,
-            dictionaryWordsAmount: Number(configs.dictionaryButtonWordsAmount) || 1,
-            dictionaryProviders: configs.dictionaryProviders,
-            maxChars: configs.dictionaryButtonResponseCharsAmount ?? 350,
-            techDictionaryEnabled: configs.techDictionaryEnabled !== false,
-            translationCacheEnabled: configs.translationCacheEnabled !== false,
-            translationCacheMaxEntries: configs.translationCacheMaxEntries || 2000,
-            localAiEnabled: configs.localAiEnabled !== false,
-            localAiProvider: configs.localAiProvider || 'auto',
-            localAiEndpoint: configs.localAiEndpoint || 'http://127.0.0.1:11434',
-            localAiModel: configs.localAiModel || 'qwen2.5:1.5b',
-            localAiFallbackTimeoutMs: configs.localAiFallbackTimeoutMs || 1200,
-        };
+        const payload = buildTranslatePayload(word, sourceLang, targetLang);
 
         try {
             chrome.runtime.sendMessage({ type: 'translate_fast', payload }, (response) => {
                 if (mySessionId !== tooltipSessionId) {
                     resolve(null);
+                    return;
+                }
+                if (streamCtrl && response && response.ok) {
+                    streamCtrl.seedInitialResult(response);
+                }
+                // If user already manually clicked & started streaming, don't overwrite the multi-source pill view
+                if (liveTranslationPanel && liveTranslationPanel._isPinned && streamCtrl) {
+                    resolve(response);
                     return;
                 }
                 if (chrome.runtime.lastError) {

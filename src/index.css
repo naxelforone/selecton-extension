@@ -751,3 +751,63 @@
   color: var(--selecton-info-panel-color) !important;
   line-height: 1.35 !important;
 }
+
+.selecton-popup-trigger-btn {
+  background: transparent !important;
+  border: none !important;
+  margin: 0 !important;
+  outline: none !important;
+}
+
+.selecton-source-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 5px 9px 4px !important;
+  border-bottom: 1px solid var(--selecton-divider-color, var(--selection-button-background-hover)) !important;
+  user-select: none !important;
+  cursor: default !important;
+}
+
+.selecton-source-pill {
+  all: revert;
+  font-family: var(--selecton-font-family, 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif) !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  background: transparent !important;
+  border: 1px solid var(--selecton-divider-color, rgba(128, 128, 128, 0.28)) !important;
+  color: var(--selection-button-foreground) !important;
+  opacity: 0.78 !important;
+  cursor: pointer !important;
+  transition: background-color 120ms ease, opacity 120ms ease, border-color 120ms ease !important;
+}
+
+.selecton-source-pill:hover {
+  opacity: 1 !important;
+  background: var(--selection-button-background-hover) !important;
+}
+
+.selecton-source-pill.is-active {
+  opacity: 1 !important;
+  background: var(--selecton-accent-soft, rgba(123, 179, 255, 0.16)) !important;
+  border-color: var(--selecton-secondary-color) !important;
+  color: var(--selecton-secondary-color) !important;
+  font-weight: 600 !important;
+}
+
+@keyframes selecton-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+
+.selecton-source-loading {
+  font-size: 12px !important;
+  line-height: 1 !important;
+  color: var(--selecton-info-panel-color) !important;
+  padding: 0 3px !important;
+  animation: selecton-pulse 1s ease-in-out infinite !important;
+}
