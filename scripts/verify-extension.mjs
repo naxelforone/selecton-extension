@@ -593,5 +593,8 @@ const iLink = ctxSrc.indexOf("linkToTextLabel");
 const iQuote = ctxSrc.indexOf("configs.addQuoteButton");
 assert.ok(iDict > 0 && iDict < iMarker && iMarker < iExpand && iExpand < iLink && iLink < iQuote,
   'contextual-buttons.js must order Dictionary -> Highlight -> Expand -> Copy Link -> Quote');
+const collapseSrc = fs.readFileSync(path.join(root, 'src/ui/buttons/hover-buttons/collapse-button.js'), 'utf8');
+assert.ok(collapseSrc.includes('Number(configs.maxTooltipButtonsToShow'),
+  'collapse-button.js must coerce maxTooltipButtonsToShow with Number()');
 
 console.log(`✓ Rust/WASM dict parser, preflight, miss cache, unified button & priority order verified (${(wasmBytes.length / 1024).toFixed(2)} KB)`);

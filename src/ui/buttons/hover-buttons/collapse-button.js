@@ -1,5 +1,5 @@
 function collapseButtons() {
-    const maxButtons = configs.maxTooltipButtonsToShow ?? 3;
+    const maxButtons = Math.max(1, Number(configs.maxTooltipButtonsToShow ?? 3) || 3);
     const buttonsCount = tooltip.children.length - 1; /// subtract the arrow
 
     if (buttonsCount > maxButtons) {
