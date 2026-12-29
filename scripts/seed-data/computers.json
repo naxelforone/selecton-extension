@@ -1,0 +1,291 @@
+[
+  {
+    "term": "kernel",
+    "aliases": ["os kernel"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "inti sistem operasi",
+    "definition": "The core component of an operating system that manages CPU scheduling, memory, hardware devices, and system calls.",
+    "synonyms": ["core"],
+    "example": "The Linux kernel handles process isolation and hardware drivers."
+  },
+  {
+    "term": "syscall",
+    "aliases": ["system call", "syscalls"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "panggilan sistem",
+    "definition": "A controlled entry point allowing user-space programs to request privileged services from the OS kernel, such as file I/O or process creation.",
+    "example": "Opening a file invokes the openat syscall."
+  },
+  {
+    "term": "process",
+    "aliases": ["os process"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "proses",
+    "definition": "An executing instance of a program with its own isolated virtual address space, file descriptors, and at least one thread.",
+    "example": "Each browser tab often runs in a separate OS process for security."
+  },
+  {
+    "term": "thread",
+    "aliases": ["threads", "multithreading"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "utas",
+    "definition": "The smallest unit of CPU execution inside a process; threads share the process memory space while keeping separate stacks and registers.",
+    "example": "Background worker threads keep the UI responsive during heavy calculations."
+  },
+  {
+    "term": "deadlock",
+    "aliases": [],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "kebuntuan",
+    "definition": "A state where two or more threads or processes block forever, each waiting for a resource held by another.",
+    "example": "Acquiring mutex locks in a consistent global order prevents deadlocks."
+  },
+  {
+    "term": "virtual memory",
+    "aliases": ["vmem", "virtual address space"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "memori virtual",
+    "definition": "A memory abstraction mapping contiguous virtual addresses per process to physical RAM or disk swap via page tables and the MMU.",
+    "example": "Virtual memory isolates processes so one crash cannot corrupt another."
+  },
+  {
+    "term": "page fault",
+    "aliases": [],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "kesalahan halaman",
+    "definition": "An exception raised by hardware when a program accesses a virtual memory page not currently mapped in physical RAM.",
+    "example": "A hard page fault forces the OS to load data from disk into RAM."
+  },
+  {
+    "term": "cache",
+    "aliases": ["cpu cache", "caching"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "tembolok",
+    "definition": "A small, ultra-fast storage layer that retains frequently accessed data to reduce latency compared to fetching from slower memory or network.",
+    "example": "L1 CPU cache responds in a few clock cycles."
+  },
+  {
+    "term": "CPU",
+    "aliases": ["central processing unit", "processor"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "unit pemrosesan pusat",
+    "definition": "The primary general-purpose processor that executes machine instructions, performs arithmetic/logic operations, and coordinates system control.",
+    "example": "Modern CPUs execute billions of instructions per second across multiple cores."
+  },
+  {
+    "term": "GPU",
+    "aliases": ["graphics processing unit"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "unit pemrosesan grafis",
+    "definition": "A massively parallel processor optimized for graphics rendering, matrix math, and high-throughput compute workloads like AI.",
+    "example": "Matrix multiplication runs far faster on a GPU than on a CPU."
+  },
+  {
+    "term": "register",
+    "aliases": ["cpu register"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "register",
+    "definition": "A tiny, fastest-tier storage slot built directly inside a CPU core holding active operands, addresses, or status flags.",
+    "example": "The instruction pointer register tracks the next instruction to execute."
+  },
+  {
+    "term": "UEFI",
+    "aliases": ["bios", "bios/uefi"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "firmware antarmuka",
+    "definition": "Modern motherboard firmware interface that initializes hardware, enforces Secure Boot, and launches the OS bootloader (successor to legacy BIOS).",
+    "example": "UEFI supports GPT disks larger than 2 TB and faster boot times."
+  },
+  {
+    "term": "bootloader",
+    "aliases": ["boot loader", "grub"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "pemuat awal",
+    "definition": "Low-level software executed after firmware initialization that loads the operating system kernel and initramfs into memory.",
+    "example": "GRUB is a common bootloader for dual-booting Linux and Windows."
+  },
+  {
+    "term": "firmware",
+    "aliases": [],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "perangkat tegar",
+    "definition": "Persistent low-level software stored in non-volatile memory (ROM/flash) that directly controls hardware devices.",
+    "example": "Router firmware updates patch critical security bugs."
+  },
+  {
+    "term": "filesystem",
+    "aliases": ["file system", "ext4", "ntfs"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "sistem berkas",
+    "definition": "The structure and rules an OS uses to store, organize, name, and track permissions for files on storage media.",
+    "example": "ext4 uses journaling to recover cleanly after sudden power loss."
+  },
+  {
+    "term": "inode",
+    "aliases": ["index node"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "simpul indeks",
+    "definition": "A Unix filesystem data structure storing file metadata (size, owner, permissions, timestamps, block pointers) separately from its filename.",
+    "example": "Hard links point multiple filenames to the same inode number."
+  },
+  {
+    "term": "daemon",
+    "aliases": ["service", "background service"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "layanan latar belakang",
+    "definition": "A long-running background process (typically without a controlling terminal) that provides system or network services.",
+    "example": "sshd is the daemon that listens for incoming SSH connections."
+  },
+  {
+    "term": "socket",
+    "aliases": ["network socket"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "soket jaringan",
+    "definition": "An OS endpoint (IP address + port + protocol) used by applications to send and receive data across a network or locally.",
+    "example": "A web server binds a TCP socket to port 443."
+  },
+  {
+    "term": "TCP",
+    "aliases": ["transmission control protocol"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "protokol kendali transmisi",
+    "definition": "A connection-oriented transport protocol guaranteeing ordered, reliable, error-checked delivery of byte streams via handshakes and ACKs.",
+    "example": "HTTP/1.1, HTTP/2, and SSH run on top of TCP."
+  },
+  {
+    "term": "UDP",
+    "aliases": ["user datagram protocol"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "protokol datagram pengguna",
+    "definition": "A lightweight, connectionless transport protocol offering low latency without delivery guarantees, ordering, or retransmission.",
+    "example": "DNS queries, VoIP, and HTTP/3 (QUIC) rely on UDP."
+  },
+  {
+    "term": "DNS",
+    "aliases": ["domain name system"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "sistem nama domain",
+    "definition": "The hierarchical directory system that translates human-readable domain names into IP addresses.",
+    "example": "DNS resolves github.com to an IPv4 or IPv6 address before connecting."
+  },
+  {
+    "term": "HTTP",
+    "aliases": ["https", "hypertext transfer protocol"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "protokol transfer hiperteks",
+    "definition": "The application-layer request-response protocol powering the web. HTTPS wraps HTTP in TLS encryption for confidentiality and integrity.",
+    "example": "GET and POST are common HTTP methods."
+  },
+  {
+    "term": "NAT",
+    "aliases": ["network address translation"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "translasi alamat jaringan",
+    "definition": "A router technique rewriting private IP addresses and ports to a shared public IP address for outbound internet traffic.",
+    "example": "Home routers use NAT so many devices share one ISP IPv4 address."
+  },
+  {
+    "term": "subnet",
+    "aliases": ["subnetwork", "cidr"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "subjaringan",
+    "definition": "A logically partitioned range of IP addresses inside a larger network, commonly denoted using CIDR notation like 192.168.1.0/24.",
+    "example": "Separating IoT devices onto a dedicated subnet limits lateral movement."
+  },
+  {
+    "term": "firewall",
+    "aliases": ["packet filter"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "tembok api",
+    "definition": "A network security barrier that inspects and permits or blocks traffic according to rules based on IPs, ports, protocols, or state.",
+    "example": "ufw configures the Linux firewall on Debian/Ubuntu."
+  },
+  {
+    "term": "proxy",
+    "aliases": ["forward proxy", "reverse proxy"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "proksi",
+    "definition": "An intermediary server forwarding requests between clients and backends for privacy, caching, filtering, load balancing, or TLS termination.",
+    "example": "Nginx commonly acts as a reverse proxy in front of web apps."
+  },
+  {
+    "term": "VPN",
+    "aliases": ["virtual private network"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "jaringan pribadi virtual",
+    "definition": "An encrypted tunnel over an untrusted network that protects traffic in transit and assigns endpoints to a virtual private network.",
+    "example": "WireGuard is a fast, modern kernel-level VPN protocol."
+  },
+  {
+    "term": "SSH",
+    "aliases": ["secure shell"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "shell aman",
+    "definition": "A cryptographic network protocol for secure remote command execution, file transfers (SFTP/SCP), and encrypted port forwarding.",
+    "example": "Public-key SSH auth with Ed25519 replaces password logins."
+  },
+  {
+    "term": "hypervisor",
+    "aliases": ["virtual machine monitor", "vmm"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "hipervisor",
+    "definition": "Software or firmware that creates, runs, and isolates virtual machines by virtualizing CPU, memory, and I/O hardware.",
+    "example": "WSL 2 runs a real Linux kernel inside a lightweight Hyper-V VM."
+  },
+  {
+    "term": "interrupt",
+    "aliases": ["irq", "hardware interrupt"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "interupsi",
+    "definition": "A signal notifying the CPU that a hardware device or timer needs immediate attention, pausing current execution to run a handler.",
+    "example": "Keyboard presses trigger hardware interrupts instead of busy polling."
+  },
+  {
+    "term": "latency",
+    "aliases": ["ping", "rtt"],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "latensi",
+    "definition": "The time delay between initiating an operation or sending a packet and receiving the first response, usually measured in milliseconds.",
+    "example": "Local WASM lookups have sub-millisecond latency compared to remote APIs."
+  },
+  {
+    "term": "bandwidth",
+    "aliases": [],
+    "category": "Computers",
+    "pos": "noun",
+    "id": "lebar pita",
+    "definition": "The maximum data transfer rate a network link or memory bus can carry per unit of time (e.g., Mbps or GB/s).",
+    "example": "High bandwidth helps large downloads; low latency helps interactive apps."
+  }
+]

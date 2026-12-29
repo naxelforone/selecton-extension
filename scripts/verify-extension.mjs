@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import initSqlJs from 'sql.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -208,3 +209,117 @@ assert.equal(kbbi.definitions.length, 1);
 assert.ok(kbbi.definitions[0].includes('tidak kekal'));
 
 console.log(`✓ ALL WASM assertions passed! (${(wasmBytes.length / 1024).toFixed(2)} KB)`);
+
+// 5. Verify wasm_dict_query_keys export
+const qkPhrase = callWasm(ex.wasm_dict_query_keys, { text: '  Zero-Day. ' });
+assert.equal(qkPhrase.norm, 'zero-day');
+assert.equal(qkPhrase.compact, 'zeroday');
+const qkSpace = callWasm(ex.wasm_dict_query_keys, { text: 'zero day' });
+assert.equal(qkSpace.compact, 'zeroday');
+const qkEnStem = callWasm(ex.wasm_dict_query_keys, { text: 'exploits' });
+assert.ok(qkEnStem.stems.includes('exploit'), 'expected exploit stem for exploits');
+const qkIdStem = callWasm(ex.wasm_dict_query_keys, { text: 'enkripsinya' });
+assert.ok(qkIdStem.stems.includes('enkripsi'), 'expected enkripsi stem for enkripsinya');
+console.log('✓ wasm_dict_query_keys normalization & stemming passed');
+
+// 6. Verify SQLite assets & content.js isolation (no leaked binary/JSON bytes)
+const sqlWasmPath = path.join(distDir, 'wasm/sql-wasm.wasm');
+assert.ok(fs.existsSync(sqlWasmPath), 'dist/wasm/sql-wasm.wasm missing');
+assert.ok(fs.statSync(sqlWasmPath).size > 100 * 1024, 'dist/wasm/sql-wasm.wasm looks unexpectedly small');
+
+const sqlitePath = path.join(distDir, 'data/tech-dictionary.sqlite');
+assert.ok(fs.existsSync(sqlitePath), 'dist/data/tech-dictionary.sqlite missing');
+const sqliteBytes = fs.readFileSync(sqlitePath);
+assert.equal(
+  sqliteBytes.subarray(0, 16).toString('latin1'),
+  'SQLite format 3\0',
+  'dist/data/tech-dictionary.sqlite must start with SQLite format 3 header'
+);
+
+assert.ok(contentJs.includes('techDictionaryEnabled'), 'content.js must include techDictionaryEnabled');
+assert.ok(contentJs.includes('selecton-dict-category'), 'content.js must include selecton-dict-category');
+assert.ok(!contentJs.includes('SQLite format 3'), 'content.js must NOT contain leaked SQLite bytes');
+assert.ok(!contentJs.includes('luapan penyangga'), 'content.js must NOT contain leaked dictionary JSON entries');
+console.log('✓ SQLite assets and content.js isolation verified');
+
+// 7. Open dist/data/tech-dictionary.sqlite with sql.js and verify schema, lookups, override priority & round-trip
+const SQL = await initSqlJs();
+const db = new SQL.Database(sqliteBytes);
+db.run('PRAGMA foreign_keys = ON;');
+
+const totalRows = db.exec('SELECT COUNT(*) FROM terms;')[0].values[0][0];
+assert.ok(totalRows >= 150, `Expected >= 150 terms, got ${totalRows}`);
+
+const catRows = db.exec('SELECT category, COUNT(*) FROM terms GROUP BY category;')[0].values;
+const catMap = Object.fromEntries(catRows.map(([k, v]) => [k, v]));
+for (const requiredCat of ['Computers', 'Programming', 'Security', 'Physics', 'Tech & AI']) {
+  assert.ok((catMap[requiredCat] || 0) > 0, `Missing category in SQLite DB: ${requiredCat}`);
+}
+
+function sqlLookup(query) {
+  const keys = callWasm(ex.wasm_dict_query_keys, { text: query });
+  const runTier = (sql, params) => {
+    const stmt = db.prepare(sql);
+    stmt.bind(params);
+    const out = stmt.step() ? stmt.getAsObject() : null;
+    stmt.free();
+    return out;
+  };
+  let row = runTier(
+    `SELECT t.term, t.definition, t.category, t.is_user, 0 AS r FROM terms t WHERE t.term_norm = ?
+     UNION ALL
+     SELECT t.term, t.definition, t.category, t.is_user, 1 AS r FROM aliases a JOIN terms t ON t.id = a.term_id WHERE a.alias_norm = ?
+     ORDER BY is_user DESC, r ASC LIMIT 1;`,
+    [keys.norm, keys.norm]
+  );
+  if (!row && keys.compact) {
+    row = runTier(
+      `SELECT t.term, t.definition, t.category, t.is_user, 0 AS r FROM terms t WHERE t.term_compact = ?
+       UNION ALL
+       SELECT t.term, t.definition, t.category, t.is_user, 1 AS r FROM aliases a JOIN terms t ON t.id = a.term_id WHERE a.alias_compact = ?
+       ORDER BY is_user DESC, r ASC LIMIT 1;`,
+      [keys.compact, keys.compact]
+    );
+  }
+  if (!row) {
+    for (const s of keys.stems) {
+      row = runTier(
+        `SELECT t.term, t.definition, t.category, t.is_user, 0 AS r FROM terms t WHERE t.term_norm = ?
+         UNION ALL
+         SELECT t.term, t.definition, t.category, t.is_user, 1 AS r FROM aliases a JOIN terms t ON t.id = a.term_id WHERE a.alias_norm = ?
+         ORDER BY is_user DESC, r ASC LIMIT 1;`,
+        [s, s]
+      );
+      if (row) break;
+    }
+  }
+  return row;
+}
+
+assert.equal(sqlLookup('buffer overflow').term, 'buffer overflow');
+assert.equal(sqlLookup('BOF').term, 'buffer overflow');
+assert.equal(sqlLookup('XSS').term, 'XSS');
+assert.equal(sqlLookup('zero day').term, 'zero-day');
+assert.equal(sqlLookup('exploits').term, 'exploit');
+assert.equal(sqlLookup('ephemeral'), null);
+assert.equal(sqlLookup('nonexistenttermxyz'), null);
+
+// User override priority test (is_user = 1 beats is_user = 0)
+db.run(
+  `INSERT INTO terms (term, term_norm, term_compact, category, pos, id_gloss, definition, synonyms, example, is_user, updated_at)
+   VALUES ('Buffer Overflow (Custom)', 'buffer overflow', 'bufferoverflow', 'Custom', 'noun', 'overflow kustom', 'User override def.', '', '', 1, ?);`,
+  [Date.now()]
+);
+const overridden = sqlLookup('buffer overflow');
+assert.equal(overridden.is_user, 1);
+assert.equal(overridden.definition, 'User override def.');
+
+// Export -> re-import round-trip preserves custom row
+const exportedBytes = db.export();
+db.close();
+const db2 = new SQL.Database(exportedBytes);
+const checkCustom = db2.exec("SELECT definition FROM terms WHERE term_norm = 'buffer overflow' AND is_user = 1;");
+assert.equal(checkCustom[0].values[0][0], 'User override def.');
+db2.close();
+
+console.log(`✓ SQLite dictionary verified (${totalRows} terms across ${Object.keys(catMap).length} categories, override + export/import OK)`);

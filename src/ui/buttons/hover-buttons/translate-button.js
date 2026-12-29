@@ -6,15 +6,22 @@ function isLikelySingleWordForDict(text) {
     return core.length >= 2 && !/\d/.test(core);
 }
 
-function renderDictionarySection(container, dictionary) {
+function renderDictionarySection(container, dictionary, options = {}) {
     if (!dictionary || !Array.isArray(dictionary.meanings) || dictionary.meanings.length === 0) return;
 
     const section = document.createElement('div');
     section.className = 'selecton-dict-section';
 
-    if (dictionary.phonetic || dictionary.audioUrl) {
+    if (dictionary.category || dictionary.phonetic || dictionary.audioUrl) {
         const meta = document.createElement('div');
         meta.className = 'selecton-dict-meta';
+
+        if (dictionary.category) {
+            const cat = document.createElement('span');
+            cat.className = 'selecton-dict-category';
+            cat.textContent = dictionary.category;
+            meta.appendChild(cat);
+        }
 
         if (dictionary.phonetic) {
             const ph = document.createElement('span');
@@ -47,6 +54,13 @@ function renderDictionarySection(container, dictionary) {
         section.appendChild(meta);
     }
 
+    if (options.showIdGloss && dictionary.idGloss) {
+        const glossEl = document.createElement('div');
+        glossEl.className = 'selecton-dict-gloss';
+        glossEl.textContent = `ID: ${dictionary.idGloss}`;
+        section.appendChild(glossEl);
+    }
+
     for (const meaning of dictionary.meanings.slice(0, 2)) {
         if (meaning.partOfSpeech) {
             const pos = document.createElement('div');
@@ -60,6 +74,13 @@ function renderDictionarySection(container, dictionary) {
             dEl.textContent = `• ${def}`;
             section.appendChild(dEl);
         }
+    }
+
+    if (dictionary.example) {
+        const exEl = document.createElement('div');
+        exEl.className = 'selecton-dict-example';
+        exEl.textContent = dictionary.example;
+        section.appendChild(exEl);
     }
 
     if (Array.isArray(dictionary.synonyms) && dictionary.synonyms.length > 0) {
@@ -338,6 +359,7 @@ function fetchTranslationFast(word, sourceLang, targetLang, liveTranslationPanel
             targetLang,
             isSingleWord: isLikelySingleWordForDict(word),
             dictionaryLookupForSingleWord: configs.dictionaryLookupForSingleWord !== false,
+            techDictionaryEnabled: configs.techDictionaryEnabled !== false,
             translationCacheEnabled: configs.translationCacheEnabled !== false,
             translationCacheMaxEntries: configs.translationCacheMaxEntries || 2000,
             localAiEnabled: configs.localAiEnabled !== false,

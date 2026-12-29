@@ -1,0 +1,272 @@
+[
+  {
+    "term": "entropy",
+    "aliases": [],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "entropi",
+    "definition": "A measure of microscopic disorder or number of accessible microstates in a thermodynamic system; in information theory, average uncertainty per symbol.",
+    "example": "In an isolated system, total entropy never decreases (2nd law)."
+  },
+  {
+    "term": "enthalpy",
+    "aliases": [],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "entalpi",
+    "definition": "Total heat content of a system at constant pressure, defined as H = U + PV.",
+    "example": "Exothermic reactions release energy and have negative enthalpy change."
+  },
+  {
+    "term": "thermodynamics",
+    "aliases": ["thermo"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "termodinamika",
+    "definition": "The branch of physics studying heat, work, temperature, energy transfer, and macroscopic statistical behavior.",
+    "example": "Thermodynamics limits the maximum efficiency of any heat engine."
+  },
+  {
+    "term": "quantum entanglement",
+    "aliases": ["entanglement", "entangled"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "keterikatan kuantum",
+    "definition": "A quantum correlation where particles share a single non-separable state so measuring one instantaneously constrains outcomes of the other.",
+    "example": "Entanglement cannot transmit faster-than-light classical signals."
+  },
+  {
+    "term": "superposition",
+    "aliases": ["quantum superposition"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "superposisi kuantum",
+    "definition": "The principle that a quantum system can exist in a linear combination of multiple basis states simultaneously until measured.",
+    "example": "A qubit leverages superposition between |0⟩ and |1⟩."
+  },
+  {
+    "term": "wave-particle duality",
+    "aliases": ["wave particle duality"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "dualitas gelombang-partikel",
+    "definition": "The fundamental quantum property that light and matter exhibit both wave-like interference and particle-like discrete impacts.",
+    "example": "The double-slit experiment vividly shows wave-particle duality."
+  },
+  {
+    "term": "uncertainty principle",
+    "aliases": ["heisenberg uncertainty"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "prinsip ketidakpastian",
+    "definition": "Heisenberg's fundamental limit stating complementary observables like position and momentum cannot both be measured with arbitrary precision simultaneously.",
+    "example": "Δx · Δp ≥ ħ / 2 is a property of quantum waves, not instrument flaws."
+  },
+  {
+    "term": "quantum tunneling",
+    "aliases": ["tunneling", "tunnelling"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "penerowongan kuantum",
+    "definition": "A phenomenon where a particle's wavefunction passes through a potential energy barrier higher than its classical kinetic energy.",
+    "example": "Flash memory and solar nuclear fusion both depend on quantum tunneling."
+  },
+  {
+    "term": "photon",
+    "aliases": ["photons"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "foton",
+    "definition": "A massless quantum of electromagnetic radiation carrying energy E = hf and momentum p = h/λ.",
+    "example": "Higher-frequency photons (UV, X-rays) carry more energy per quantum."
+  },
+  {
+    "term": "fermion",
+    "aliases": ["fermions"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "fermion",
+    "definition": "A half-integer-spin particle (electrons, protons, quarks) obeying the Pauli exclusion principle—no two share the same quantum state.",
+    "example": "Fermions give matter its structure and stability."
+  },
+  {
+    "term": "boson",
+    "aliases": ["bosons"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "boson",
+    "definition": "An integer-spin particle (photons, gluons, Higgs) that mediates fundamental forces and can crowd into the same quantum state.",
+    "example": "Lasers work because photons are bosons that align in phase."
+  },
+  {
+    "term": "quark",
+    "aliases": ["quarks"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "kuark",
+    "definition": "Elementary fermions that bind via the strong force to form hadrons such as protons (uud) and neutrons (udd).",
+    "example": "Quarks carry fractional electric charges (+2/3 or -1/3)."
+  },
+  {
+    "term": "antimatter",
+    "aliases": ["positron", "antiparticle"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "antimateri",
+    "definition": "Matter composed of antiparticles having identical mass but opposite electric charge and quantum numbers; annihilates matter into gamma photons.",
+    "example": "PET medical scanners detect positron-electron annihilation."
+  },
+  {
+    "term": "dark matter",
+    "aliases": [],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "materi gelap",
+    "definition": "Non-luminous matter inferred from galaxy rotation curves and gravitational lensing that interacts gravitationally but not electromagnetically.",
+    "example": "Dark matter accounts for roughly 27% of the universe's energy budget."
+  },
+  {
+    "term": "dark energy",
+    "aliases": [],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "energi gelap",
+    "definition": "An unknown pervasive component driving the accelerating expansion of the universe (~68% of total energy density).",
+    "example": "Distant Type Ia supernovae revealed dark energy's accelerating effect."
+  },
+  {
+    "term": "spacetime",
+    "aliases": ["space-time"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "ruang-waktu",
+    "definition": "The unified four-dimensional fabric combining three spatial dimensions and time; curved by mass and energy in general relativity.",
+    "example": "Massive objects bend spacetime, guiding planets along geodesics."
+  },
+  {
+    "term": "relativity",
+    "aliases": ["special relativity", "general relativity"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "relativitas",
+    "definition": "Einstein's theories showing space, time, and gravity are dynamic: c is invariant (special) and gravity is spacetime curvature (general).",
+    "example": "GPS satellites must correct clocks for both special and general relativity."
+  },
+  {
+    "term": "electromagnetism",
+    "aliases": ["maxwell equations", "em wave"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "elektromagnetisme",
+    "definition": "The unified fundamental interaction of electric and magnetic fields governed by Maxwell's equations, generating light and radio waves.",
+    "example": "Changing magnetic flux induces an electric current (Faraday's law)."
+  },
+  {
+    "term": "capacitance",
+    "aliases": ["capacitor", "farad"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "kapasitansi",
+    "definition": "A component's ability to store electric charge per unit voltage (C = Q/V), measured in farads (F).",
+    "example": "Decoupling capacitors smooth sudden voltage spikes on PCBs."
+  },
+  {
+    "term": "inductance",
+    "aliases": ["inductor", "henry"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "induktansi",
+    "definition": "The property of a conductor or coil to oppose changes in electric current by storing energy in a magnetic field, measured in henries (H).",
+    "example": "Buck converters pair inductors with MOSFETs to step down voltage."
+  },
+  {
+    "term": "impedance",
+    "aliases": ["electrical impedance"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "impedansi",
+    "definition": "Total opposition to alternating current combining resistance and frequency-dependent reactance (Z = R + jX), measured in ohms.",
+    "example": "Matched 50-ohm impedance prevents reflections in RF cables."
+  },
+  {
+    "term": "resonance",
+    "aliases": ["resonant frequency"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "resonansi",
+    "definition": "Large amplitude oscillation occurring when a driving frequency matches a system's natural frequency.",
+    "example": "Quartz crystals oscillate precisely at their mechanical resonance."
+  },
+  {
+    "term": "Doppler effect",
+    "aliases": ["doppler shift", "redshift"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "efek Doppler",
+    "definition": "Observed shift in wave frequency or wavelength when the source and observer move relative to each other.",
+    "example": "Astronomers measure galaxy velocities using light redshift."
+  },
+  {
+    "term": "diffraction",
+    "aliases": ["interference"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "difraksi",
+    "definition": "Bending and spreading of waves around obstacles or through slits comparable in size to their wavelength.",
+    "example": "Diffraction sets the fundamental resolution limit of optical microscopes."
+  },
+  {
+    "term": "refraction",
+    "aliases": ["snell's law"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "pembiasan",
+    "definition": "Change in direction and speed of a wave passing across a boundary between media with different refractive indices.",
+    "example": "Prisms separate white light because glass refracts wavelengths differently."
+  },
+  {
+    "term": "plasma",
+    "aliases": [],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "plasma",
+    "definition": "An ionized gas containing free electrons and ions that conducts electricity and responds strongly to electromagnetic fields.",
+    "example": "Stars, lightning bolts, and neon signs are composed of plasma."
+  },
+  {
+    "term": "superconductor",
+    "aliases": ["superconductivity"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "superkonduktor",
+    "definition": "A material that exhibits zero electrical resistance and expels magnetic fields (Meissner effect) below a critical temperature.",
+    "example": "MRI magnets rely on liquid-helium-cooled superconducting coils."
+  },
+  {
+    "term": "half-life",
+    "aliases": ["half life"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "waktu paruh",
+    "definition": "The time required for half of the radioactive nuclei in a sample to decay into daughter products.",
+    "example": "Carbon-14 has a half-life of about 5.730 years."
+  },
+  {
+    "term": "torque",
+    "aliases": ["moment of force"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "torsi",
+    "definition": "The rotational equivalent of force (τ = r × F) measuring the tendency to twist or rotate a body about an axis.",
+    "example": "Electric motors deliver high peak torque from zero RPM."
+  },
+  {
+    "term": "inertia",
+    "aliases": ["momentum"],
+    "category": "Physics",
+    "pos": "noun",
+    "id": "inersia",
+    "definition": "A body's resistance to changes in its state of motion, quantified by mass (linear) or moment of inertia (rotational).",
+    "example": "Greater mass means greater inertia requiring more force to accelerate."
+  }
+]

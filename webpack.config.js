@@ -15,6 +15,13 @@ module.exports = (env = {}) => ({
     filename: "[name].js",
     clean: true
   },
+  resolve: {
+    fallback: {
+      fs: false,
+      path: false,
+      crypto: false
+    }
+  },
   plugins: [
     /// content scripts (concatenated global scope)
     new ConcatPlugin({
@@ -22,7 +29,7 @@ module.exports = (env = {}) => ({
       outputPath: './',
       fileName: '[name].js',
       filesToConcat: [
-        "./src/data/**",
+        "./src/data/*.js",
         [
           "./src/functions/**",
           "!./src/functions/background.js",
@@ -40,6 +47,8 @@ module.exports = (env = {}) => ({
         { from: "src/popup", to: "popup" },
         { from: "src/options", to: "options" },
         { from: "src/wasm", to: "wasm" },
+        { from: "src/data/tech-dictionary.sqlite", to: "data/tech-dictionary.sqlite" },
+        { from: "node_modules/sql.js/dist/sql-wasm.wasm", to: "wasm/sql-wasm.wasm" },
         /// additional dependencies for toolbar popup and options page
         { from: "src/data/configs.js", to: "src/data/" },
         { from: "src/data/currencies.js", to: "src/data/" },

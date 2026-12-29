@@ -402,7 +402,10 @@ function addContextualButtons(callbackOnFinish, options = {}) {
                 }
             }
 
-            if (configs.showDictionaryButton && !containsSpecialSymbols && !contextButtonWasAdded && wordsCount <= configs.dictionaryButtonWordsAmount) {
+            const maxDictWords = configs.techDictionaryEnabled !== false
+                ? Math.max(Number(configs.dictionaryButtonWordsAmount) || 1, 4)
+                : (Number(configs.dictionaryButtonWordsAmount) || 1);
+            if (configs.showDictionaryButton && !containsSpecialSymbols && !contextButtonWasAdded && wordsCount <= maxDictWords) {
                 addDictionaryButton(selectionLength);
             }
 

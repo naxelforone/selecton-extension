@@ -196,3 +196,8 @@ export async function wasmExtractIdWiktionary(extract) {
   });
   return res && Array.isArray(res.definitions) ? res.definitions : [];
 }
+
+export async function wasmDictQueryKeys(text) {
+  await initWasm();
+  return callWasmJson(wasmExports.wasm_dict_query_keys, { text: String(text || '') });
+}

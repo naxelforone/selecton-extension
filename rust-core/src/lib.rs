@@ -3,6 +3,7 @@ mod classify;
 mod currency;
 mod html;
 mod math;
+mod tech_dict;
 mod time;
 mod units;
 
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::slice;
 use std::sync::Mutex;
+use tech_dict::dict_query_keys;
 use time::{detect_and_convert_time, TimeConversion};
 use units::{detect_and_convert_unit, UnitConversion};
 
@@ -319,6 +321,23 @@ pub extern "C" fn wasm_strip_html(ptr: *const u8, len: usize) -> u64 {
     pack_output(serde_json::to_string(&StripHtmlResponse { text }).unwrap())
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DictQueryKeysRequest {
+    text: String,
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_dict_query_keys(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    let text = match serde_json::from_str::<DictQueryKeysRequest>(input) {
+        Ok(r) => r.text,
+        Err(_) => input.to_string(),
+    };
+    let keys = dict_query_keys(&text);
+    pack_output(serde_json::to_string(&keys).unwrap_or_else(|_| r#"{"norm":"","compact":"","stems":[]}"#.to_string()))
+}
+
 #[no_mangle]
 pub extern "C" fn wasm_extract_id_wiktionary(ptr: *const u8, len: usize) -> u64 {
     let input = read_input(ptr, len);
@@ -618,5 +637,48 @@ mod tests {
         let (hit_e, hit_fuzzy) = c2.get("translate", "ephemeral.", "id", 2000, false).unwrap();
         assert!(!hit_fuzzy);
         assert_eq!(hit_e.translation.as_deref(), Some("sementara"));
+    }
+
+    #[test]
+    fn test_dict_query_keys() {
+        // Whitespace & punctuation normalization
+        let k1 = dict_query_keys("  Buffer   Overflow.  ");
+        assert_eq!(k1.norm, "buffer overflow");
+        assert_eq!(k1.compact, "bufferoverflow");
+        assert!(k1.stems.is_empty());
+
+        // Hyphen/underscore compacting
+        let k2 = dict_query_keys("zero-day");
+        let k3 = dict_query_keys("zero day");
+        let k4 = dict_query_keys("zero_day");
+        assert_eq!(k2.compact, "zeroday");
+        assert_eq!(k2.compact, k3.compact);
+        assert_eq!(k2.compact, k4.compact);
+
+        // English stems
+        let ex = dict_query_keys("exploits");
+        assert!(ex.stems.contains(&"exploit".to_string()));
+
+        let vu = dict_query_keys("vulnerabilities");
+        assert!(vu.stems.contains(&"vulnerability".to_string()));
+
+        let enc = dict_query_keys("encrypting");
+        assert!(enc.stems.contains(&"encrypt".to_string()));
+
+        let dbg = dict_query_keys("debugging");
+        assert!(dbg.stems.contains(&"debug".to_string()));
+
+        let pat = dict_query_keys("patched");
+        assert!(pat.stems.contains(&"patch".to_string()));
+
+        // Indonesian stems
+        let id1 = dict_query_keys("enkripsinya");
+        assert!(id1.stems.contains(&"enkripsi".to_string()));
+
+        let id2 = dict_query_keys("mengenkripsi");
+        assert!(id2.stems.contains(&"enkripsi".to_string()));
+
+        // Single token should never include itself in stems
+        assert!(!ex.stems.contains(&"exploits".to_string()));
     }
 }

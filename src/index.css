@@ -675,3 +675,32 @@
   font-size: 11.5px !important;
   color: var(--selecton-info-panel-color) !important;
 }
+
+.selecton-dict-category {
+  display: inline-block !important;
+  padding: 1px 7px !important;
+  border-radius: 999px !important;
+  background: var(--selecton-accent-soft, rgba(123, 179, 255, 0.14)) !important;
+  color: var(--selecton-secondary-color) !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+}
+
+.selecton-dict-gloss {
+  margin: 4px 0 4px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--selecton-secondary-color) !important;
+}
+
+.selecton-dict-example {
+  margin-top: 5px !important;
+  padding-left: 7px !important;
+  border-left: 2px solid var(--selecton-divider-color, var(--selection-button-background-hover)) !important;
+  font-size: 11.5px !important;
+  font-style: italic !important;
+  color: var(--selecton-info-panel-color) !important;
+  line-height: 1.4 !important;
+}

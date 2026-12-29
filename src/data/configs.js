@@ -89,6 +89,7 @@ const configs = {
     "translationCacheEnabled": true,
     "translationCacheMaxEntries": 2000,
     "dictionaryLookupForSingleWord": true,
+    "techDictionaryEnabled": true,
     "bidirectionalUnitConversion": true,
     "localAiEnabled": true,
     "localAiProvider": "auto",

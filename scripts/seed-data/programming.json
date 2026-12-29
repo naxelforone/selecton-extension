@@ -1,0 +1,317 @@
+[
+  {
+    "term": "algorithm",
+    "aliases": ["algo"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "algoritma",
+    "definition": "A finite, step-by-step procedure for solving a computation or problem with defined inputs, rules, and termination.",
+    "example": "Binary search finds an item in a sorted array in O(log n) steps."
+  },
+  {
+    "term": "recursion",
+    "aliases": ["recursive"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "rekursi",
+    "definition": "A technique where a function calls itself on smaller subproblems until hitting a base case.",
+    "example": "Tree traversal is often written cleanly using recursion."
+  },
+  {
+    "term": "closure",
+    "aliases": ["closures"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "penutupan (fungsi)",
+    "definition": "A function bundled together with references to variables captured from its surrounding lexical scope.",
+    "example": "Event callbacks in JavaScript rely heavily on closures."
+  },
+  {
+    "term": "pointer",
+    "aliases": ["pointers", "raw pointer"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "penunjuk memori",
+    "definition": "A variable whose value is the memory address of another value or function.",
+    "example": "Dereferencing a null or dangling pointer causes crashes or UB."
+  },
+  {
+    "term": "stack",
+    "aliases": ["call stack"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "tumpukan memori",
+    "definition": "A LIFO memory region holding function call frames, local variables, and return addresses; allocation and freeing are nearly instant.",
+    "example": "Infinite recursion exhausts the call stack, causing a stack overflow."
+  },
+  {
+    "term": "heap",
+    "aliases": ["heap memory"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "memori dinamis",
+    "definition": "A region of memory used for dynamic allocations whose size or lifetime is not known at compile time.",
+    "example": "In Rust, Vec and Box allocate their data on the heap."
+  },
+  {
+    "term": "garbage collection",
+    "aliases": ["gc"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "pengumpulan sampah memori",
+    "definition": "Automatic runtime memory management that identifies and frees heap objects no longer reachable by the program.",
+    "example": "Rust skips garbage collection by enforcing ownership at compile time."
+  },
+  {
+    "term": "ownership",
+    "aliases": ["rust ownership"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kepemilikan memori",
+    "definition": "Rust's compile-time rule guaranteeing every value has one owner and is automatically dropped when that owner leaves scope.",
+    "example": "Ownership prevents double-free and use-after-free bugs without a GC."
+  },
+  {
+    "term": "borrow checker",
+    "aliases": ["borrowing"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "pemeriksa pinjaman",
+    "definition": "The Rust compiler pass ensuring references never outlive their data and either multiple shared or one mutable reference exist at a time.",
+    "example": "The borrow checker eliminates data races before code ever runs."
+  },
+  {
+    "term": "race condition",
+    "aliases": ["data race"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kondisi balapan",
+    "definition": "A bug where program behavior depends on unpredictable timing or interleaving of concurrent threads, processes, or I/O.",
+    "example": "A TOCTOU check followed by file write is a classic security race condition."
+  },
+  {
+    "term": "mutex",
+    "aliases": ["mutual exclusion", "lock"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kunci eksklusi",
+    "definition": "A synchronization primitive guaranteeing only one thread at a time can access a protected critical section or shared resource.",
+    "example": "In Rust, Mutex<T> ties the lock directly to the guarded data."
+  },
+  {
+    "term": "semaphore",
+    "aliases": [],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "semafor",
+    "definition": "A counting synchronization primitive controlling how many concurrent threads may access a finite pool of resources.",
+    "example": "A semaphore limits simultaneous database connections to 10."
+  },
+  {
+    "term": "async",
+    "aliases": ["asynchronous", "async/await"],
+    "category": "Programming",
+    "pos": "adjective",
+    "id": "asinkron",
+    "definition": "A non-blocking execution model where tasks yield control while waiting for I/O so other work can progress concurrently.",
+    "example": "Async fetch calls keep service workers responsive under slow networks."
+  },
+  {
+    "term": "coroutine",
+    "aliases": ["coroutines"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "korutin",
+    "definition": "A generalizable routine that can pause execution at suspension points and resume later while preserving its local state.",
+    "example": "Async functions compile down to state-machine coroutines."
+  },
+  {
+    "term": "compiler",
+    "aliases": ["compiling", "rustc"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kompilator",
+    "definition": "A tool that translates source code into machine code, WebAssembly, or bytecode ahead of execution while performing checks and optimizations.",
+    "example": "rustc compiles Rust source into optimized WASM binaries."
+  },
+  {
+    "term": "interpreter",
+    "aliases": ["interpreted"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "penerjemah kode",
+    "definition": "A runtime program that executes source code or bytecode directly step-by-step without producing a standalone native binary first.",
+    "example": "CPython interprets Python bytecode at runtime."
+  },
+  {
+    "term": "JIT",
+    "aliases": ["just-in-time", "jit compiler"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kompilasi tepat waktu",
+    "definition": "A runtime compilation technique that converts hot bytecode paths into native machine code during execution for near-native speed.",
+    "example": "Brave's V8 engine uses JIT compilation to accelerate JavaScript."
+  },
+  {
+    "term": "AST",
+    "aliases": ["abstract syntax tree"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "pohon sintaks abstrak",
+    "definition": "A tree representation of the grammatical structure of source code produced by a parser for analysis, linting, or compilation.",
+    "example": "Minifiers transform the AST to strip unused code safely."
+  },
+  {
+    "term": "bytecode",
+    "aliases": ["byte code"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kode bita",
+    "definition": "Compact intermediate instruction sets designed for efficient execution by a virtual machine or JIT compiler.",
+    "example": "WebAssembly is a portable binary bytecode format."
+  },
+  {
+    "term": "ABI",
+    "aliases": ["application binary interface"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "antarmuka biner aplikasi",
+    "definition": "Low-level binary contract defining how compiled code exchanges data, calling conventions, register usage, and memory layouts.",
+    "example": "WASM exports use a clean C ABI to pass pointers and lengths."
+  },
+  {
+    "term": "API",
+    "aliases": ["application programming interface"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "antarmuka pemrograman aplikasi",
+    "definition": "A documented contract of functions, endpoints, or data formats allowing software components to communicate.",
+    "example": "Brave extensions call chrome.storage APIs to persist settings."
+  },
+  {
+    "term": "REST",
+    "aliases": ["restful", "rest api"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "arsitektur REST",
+    "definition": "A stateless web API architectural style organizing data as URL resources manipulated via standard HTTP verbs (GET, POST, PUT, DELETE).",
+    "example": "Wiktionary exposes a REST API returning JSON definitions."
+  },
+  {
+    "term": "GraphQL",
+    "aliases": [],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "bahasa kueri grafik",
+    "definition": "A strongly typed API query language enabling clients to request exactly the nested fields they need in a single request.",
+    "example": "GraphQL reduces over-fetching compared to rigid REST endpoints."
+  },
+  {
+    "term": "RPC",
+    "aliases": ["remote procedure call", "grpc"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "panggilan prosedur jarak jauh",
+    "definition": "A communication pattern where calling a function transparently executes logic on another process or remote machine.",
+    "example": "gRPC uses HTTP/2 and Protocol Buffers for fast service-to-service RPC."
+  },
+  {
+    "term": "WebSocket",
+    "aliases": ["websockets", "ws"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "soket web dua arah",
+    "definition": "A persistent, full-duplex TCP communication channel upgraded from HTTP allowing real-time bidirectional messages.",
+    "example": "Live chat and trading dashboards use WebSockets instead of polling."
+  },
+  {
+    "term": "polymorphism",
+    "aliases": ["polymorphic"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "polimorfisme",
+    "definition": "The ability of different types to respond to the same interface, trait, or method call with type-specific behavior.",
+    "example": "Rust achieves polymorphism using traits and generics."
+  },
+  {
+    "term": "encapsulation",
+    "aliases": ["encapsulate"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "enkapsulasi",
+    "definition": "Bundling state and behavior together while hiding internal details behind a minimal public interface.",
+    "example": "Encapsulation lets you refactor internals without breaking callers."
+  },
+  {
+    "term": "memoization",
+    "aliases": ["memoize"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "memoisasi",
+    "definition": "An optimization that caches the return value of pure function calls keyed by arguments to avoid repeating expensive work.",
+    "example": "Caching translations in Rust LRU memory is a form of memoization."
+  },
+  {
+    "term": "idempotent",
+    "aliases": ["idempotency"],
+    "category": "Programming",
+    "pos": "adjective",
+    "id": "idempoten",
+    "definition": "Describes an operation that produces the same resulting state whether executed once or repeated multiple times.",
+    "example": "HTTP PUT and DELETE are designed to be idempotent."
+  },
+  {
+    "term": "immutability",
+    "aliases": ["immutable"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "ketidakberubahan data",
+    "definition": "A design property where data cannot be modified after creation, simplifying reasoning, caching, and concurrent sharing.",
+    "example": "Variables in Rust are immutable by default unless marked mut."
+  },
+  {
+    "term": "regex",
+    "aliases": ["regexp", "regular expression"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "ekspresi reguler",
+    "definition": "A concise pattern syntax for matching, searching, validating, or replacing text strings.",
+    "example": "Avoid catastrophic backtracking in regex on untrusted input (ReDoS)."
+  },
+  {
+    "term": "serialization",
+    "aliases": ["serialize", "deserialization", "serde"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "serialisasi",
+    "definition": "Converting structured in-memory objects into a linear byte or text format (JSON, CBOR, Protobuf) for storage or transmission.",
+    "example": "Rust's serde handles fast JSON serialization across the WASM boundary."
+  },
+  {
+    "term": "hash table",
+    "aliases": ["hashmap", "hash map", "dictionary"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "tabel hash",
+    "definition": "A key-value data structure using a hash function to achieve O(1) average-time insert, lookup, and deletion.",
+    "example": "Our technical dictionary index uses a Rust HashMap for O(1) lookups."
+  },
+  {
+    "term": "binary tree",
+    "aliases": ["bst", "binary search tree"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "pohon biner",
+    "definition": "A hierarchical data structure where each node has at most two children (left and right), enabling O(log n) search when balanced.",
+    "example": "B-trees generalize binary trees for efficient database indexing."
+  },
+  {
+    "term": "Big-O",
+    "aliases": ["big o", "time complexity"],
+    "category": "Programming",
+    "pos": "noun",
+    "id": "kompleksitas Big-O",
+    "definition": "Asymptotic notation describing how an algorithm's runtime or memory scales in the worst case as input size n grows.",
+    "example": "Hash lookup is O(1); linear scan is O(n); merge sort is O(n log n)."
+  }
+]

@@ -721,5 +721,14 @@
   },
   "localAiFallbackTimeoutMs": {
     "message": "Slow-network fallback timeout (ms)"
+  },
+  "techDictionaryEnabled": {
+    "message": "Enable local SQLite technical dictionary (offline-first)"
+  },
+  "techDictionaryHeader": {
+    "message": "Technical Dictionary (SQLite)"
+  },
+  "techDictionaryDescription": {
+    "message": "Editable offline SQLite 3 database covering computers, programming, security, physics, and AI. Online dictionaries (KBBI, Free Dictionary, Wiktionary, Wikipedia) act as automatic fallbacks."
   }
 }

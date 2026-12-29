@@ -58,6 +58,7 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
                 maxChars: configs.dictionaryButtonResponseCharsAmount ?? 350,
                 cacheEnabled: configs.translationCacheEnabled !== false,
                 cacheMaxEntries: configs.translationCacheMaxEntries || 2000,
+                techDictionaryEnabled: configs.techDictionaryEnabled !== false,
                 isSingleWord,
             },
         },
@@ -99,7 +100,7 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId) {
             container.className = 'selecton-hover-panel-container';
 
             if (typeof renderDictionarySection === 'function') {
-                renderDictionarySection(container, dict);
+                renderDictionarySection(container, dict, { showIdGloss: true });
                 // Remove top border & extra gap when dictionary is the sole content (overrides !important CSS)
                 const sec = container.querySelector('.selecton-dict-section');
                 if (sec) {

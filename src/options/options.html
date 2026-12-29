@@ -166,6 +166,7 @@
                 </div>
                 <hr />
                 <div class='option'> <label><input type="checkbox" id="showDictionaryButton"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="techDictionaryEnabled"> </label></div>
                 <h4 id='dictionaryButtonRemark' style='margin: 0px 4px 6px'>Searches for definition in Wikipedia on hover</h4>
                 <div class='option'> <label><input type="number" min='1' max='3' step='1' id="dictionaryButtonWordsAmount"></label></div>
                 <div class='option'> <label><input type="number" min='50' max='1200' step='50' id="dictionaryButtonResponseCharsAmount"></label></div>
@@ -320,6 +321,85 @@
                 <button type='button' id='testLocalAiBtn' style='width:auto;padding:4px 10px;'>Test Local AI Connection</button>
                 <span id='testLocalAiStatus' style='font-size:12px;color:grey;'></span>
             </div>
+        </div>
+
+        <!-- Technical Dictionary (SQLite) -->
+        <h3 class='collapsible-header' id='techDictionaryHeader'><img class="header-icon" src="./icons/settings.svg"></img></h3>
+        <div class='collapsible-content' id='techDictionarySection'>
+            <h4 id='techDictionaryDescription' style='margin: 0px 4px 8px; color: grey;'>Editable offline SQLite 3 database covering computers, programming, security, physics, and AI. Online dictionaries (KBBI, Free Dictionary, Wiktionary, Wikipedia) act as automatic fallbacks.</h4>
+
+            <div class='tech-dict-stats-bar'>
+                <span id='techDictStatsText'>Built-in: — · Custom: — · Total: —</span>
+            </div>
+
+            <div class='tech-dict-controls'>
+                <input type='text' id='techDictSearch' placeholder='Search term, alias, definition, or Indonesian gloss...' />
+                <select id='techDictCategoryFilter'>
+                    <option value=''>All categories</option>
+                </select>
+                <label class='tech-dict-inline-check'>
+                    <input type='checkbox' id='techDictOnlyUser' /> Custom only
+                </label>
+            </div>
+
+            <div id='techDictList' class='tech-dict-list'></div>
+
+            <div id='techDictEditor' class='tech-dict-editor'>
+                <div class='tech-dict-editor-title' id='techDictEditorTitle'>Add / Edit Term</div>
+                <input type='hidden' id='techDictEditId' value='' />
+                <div class='tech-dict-grid'>
+                    <label>Term *
+                        <input type='text' id='techDictTerm' placeholder='e.g. ring buffer' />
+                    </label>
+                    <label>Aliases (comma-separated)
+                        <input type='text' id='techDictAliases' placeholder='e.g. circular buffer, fifo ring' />
+                    </label>
+                    <label>Category
+                        <input type='text' id='techDictCategory' list='techDictCategoryList' placeholder='Computers' />
+                        <datalist id='techDictCategoryList'>
+                            <option value='Computers'></option>
+                            <option value='Programming'></option>
+                            <option value='Security'></option>
+                            <option value='Physics'></option>
+                            <option value='Tech & AI'></option>
+                            <option value='Custom'></option>
+                        </datalist>
+                    </label>
+                    <label>Part of speech
+                        <input type='text' id='techDictPos' placeholder='noun' />
+                    </label>
+                    <label>Indonesian gloss (id)
+                        <input type='text' id='techDictIdGloss' placeholder='e.g. penyangga melingkar' />
+                    </label>
+                    <label>Synonyms (comma-separated)
+                        <input type='text' id='techDictSynonyms' placeholder='e.g. circular queue' />
+                    </label>
+                </div>
+                <label class='tech-dict-full'>Definition *
+                    <textarea id='techDictDefinition' rows='2' placeholder='Clear concise technical definition...'></textarea>
+                </label>
+                <label class='tech-dict-full'>Example
+                    <input type='text' id='techDictExample' placeholder='Short usage example...' />
+                </label>
+                <div class='tech-dict-btn-row'>
+                    <button type='button' id='techDictSaveBtn'>Save Term</button>
+                    <button type='button' id='techDictClearFormBtn'>Clear</button>
+                </div>
+            </div>
+
+            <hr />
+
+            <div class='tech-dict-io-row'>
+                <button type='button' id='techDictExportBtn'>Export .sqlite</button>
+                <select id='techDictImportMode'>
+                    <option value='merge'>Import mode: Merge</option>
+                    <option value='replace'>Import mode: Replace</option>
+                </select>
+                <input type='file' id='techDictImportFile' accept='.sqlite,.db,.sqlite3' />
+                <button type='button' id='techDictImportBtn' disabled='true'>Import .sqlite</button>
+                <button type='button' id='techDictResetBtn'>Reset to Built-in</button>
+            </div>
+            <div id='techDictStatus' class='tech-dict-status'></div>
         </div>
 
         <!-- Export/import block -->

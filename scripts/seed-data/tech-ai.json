@@ -1,0 +1,218 @@
+[
+  {
+    "term": "WebAssembly",
+    "aliases": ["wasm"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "biner web cepat",
+    "definition": "A portable, sandboxed binary instruction format enabling languages like Rust and C++ to run in browsers at near-native speed.",
+    "example": "SelectON runs its conversion, math, and dictionary engine in Rust/WASM."
+  },
+  {
+    "term": "neural network",
+    "aliases": ["nn", "deep learning"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "jaringan saraf tiruan",
+    "definition": "A machine learning model of interconnected weighted layers trained on data to approximate complex functions.",
+    "example": "Deep neural networks excel at translation, vision, and speech."
+  },
+  {
+    "term": "transformer",
+    "aliases": ["transformers"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "arsitektur transformer",
+    "definition": "A sequence neural architecture built on self-attention that processes all tokens in parallel instead of step-by-step.",
+    "example": "Modern LLMs are predominantly decoder-only transformers."
+  },
+  {
+    "term": "attention",
+    "aliases": ["self-attention"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "mekanisme perhatian",
+    "definition": "A mechanism weighting how strongly each token relates to every other token in a sequence when building context.",
+    "example": "Self-attention lets models resolve pronouns across long sentences."
+  },
+  {
+    "term": "LLM",
+    "aliases": ["large language model", "llms"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "model bahasa besar",
+    "definition": "A large transformer model trained on vast text corpora to understand, summarize, translate, and generate human language or code.",
+    "example": "Small local LLMs like Qwen2.5 1.5B can run offline via Ollama."
+  },
+  {
+    "term": "token",
+    "aliases": ["tokens", "tokenizer"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "token teks",
+    "definition": "A subword unit (word, fragment, or punctuation) that an LLM uses as its basic numerical input/output symbol.",
+    "example": "English text averages roughly 4 characters per token."
+  },
+  {
+    "term": "embedding",
+    "aliases": ["embeddings", "vector embedding"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "representasi vektor",
+    "definition": "A dense numeric vector encoding semantic meaning so similar words or documents sit close together in vector space.",
+    "example": "Semantic search matches queries using cosine similarity over embeddings."
+  },
+  {
+    "term": "inference",
+    "aliases": [],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "inferensi model",
+    "definition": "Running a trained AI model on new input data to compute predictions or generate output without updating weights.",
+    "example": "Quantization speeds up local inference while reducing RAM use."
+  },
+  {
+    "term": "quantization",
+    "aliases": ["quantized", "int4", "int8"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "kuantisasi model",
+    "definition": "Compressing model weights from high precision (FP16/FP32) to lower bit widths (INT8/INT4) for faster inference and smaller memory footprint.",
+    "example": "A 4-bit quantized 1.5B model fits easily in under 1.2 GB of RAM."
+  },
+  {
+    "term": "fine-tuning",
+    "aliases": ["finetuning", "lora"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "penyetelan lanjutan",
+    "definition": "Further training a pre-trained model on a smaller domain-specific dataset to specialize its style or accuracy.",
+    "example": "LoRA performs memory-efficient fine-tuning with tiny adapter matrices."
+  },
+  {
+    "term": "RAG",
+    "aliases": ["retrieval-augmented generation"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "generasi berbasis pencarian",
+    "definition": "Grounding an LLM's response by retrieving relevant external facts or documents first and placing them in the prompt context.",
+    "example": "RAG reduces hallucinations by citing real local documentation."
+  },
+  {
+    "term": "hallucination",
+    "aliases": ["ai hallucination"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "halusinasi AI",
+    "definition": "When a generative model outputs plausible-sounding statements, URLs, or facts that are fabricated or unsupported.",
+    "example": "Verifying citations and running unit tests catches LLM hallucinations."
+  },
+  {
+    "term": "backpropagation",
+    "aliases": ["backprop"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "perambatan balik",
+    "definition": "The reverse-mode differentiation algorithm computing loss gradients across neural network layers to update weights.",
+    "example": "Backpropagation paired with Adam drives deep learning training."
+  },
+  {
+    "term": "gradient descent",
+    "aliases": ["sgd"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "penurunan gradien",
+    "definition": "An iterative optimization method stepping model parameters opposite the loss gradient to minimize error.",
+    "example": "Too large a learning rate makes gradient descent overshoot the minimum."
+  },
+  {
+    "term": "overfitting",
+    "aliases": ["overfit"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "terlalu pas pada data latih",
+    "definition": "When a model memorizes noise in its training set and performs poorly on unseen validation data.",
+    "example": "Dropout, regularization, and more data help prevent overfitting."
+  },
+  {
+    "term": "NPU",
+    "aliases": ["neural processing unit"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "unit pemroses saraf",
+    "definition": "A dedicated low-power silicon accelerator engineered specifically for matrix math in on-device AI inference.",
+    "example": "Modern laptops include NPUs for efficient local speech and translation."
+  },
+  {
+    "term": "throughput",
+    "aliases": ["tps"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "kapasitas pemrosesan",
+    "definition": "The volume of work, requests, or tokens completed per unit of time (distinct from per-request latency).",
+    "example": "Batching boosts GPU throughput at the cost of slightly higher latency."
+  },
+  {
+    "term": "edge computing",
+    "aliases": ["on-device ai"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "komputasi tepi",
+    "definition": "Running computation close to the user or device instead of central cloud data centers to lower latency and enhance privacy.",
+    "example": "Running WASM conversions inside Brave is a form of edge computing."
+  },
+  {
+    "term": "serverless",
+    "aliases": ["faas"],
+    "category": "Tech & AI",
+    "pos": "adjective",
+    "id": "tanpa kelola server",
+    "definition": "A cloud execution model where functions run on demand and scale automatically without managing persistent server instances.",
+    "example": "Cloudflare Workers run serverless JS/WASM at global edge nodes."
+  },
+  {
+    "term": "microservices",
+    "aliases": ["microservice"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "layanan mikro",
+    "definition": "An architecture decomposing an application into small, independently deployable services communicating over APIs.",
+    "example": "Microservices improve team autonomy but add distributed networking complexity."
+  },
+  {
+    "term": "container",
+    "aliases": ["docker", "oci"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "kontainer aplikasi",
+    "definition": "A lightweight isolated runtime unit bundling an app and its dependencies while sharing the host OS kernel (via namespaces and cgroups).",
+    "example": "Docker builds reproducible containers faster and lighter than full VMs."
+  },
+  {
+    "term": "Kubernetes",
+    "aliases": ["k8s"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "orkestrator kontainer",
+    "definition": "An open-source orchestration system automating deployment, scaling, networking, and self-healing of containerized workloads.",
+    "example": "Kubernetes restarts unhealthy pods automatically across cluster nodes."
+  },
+  {
+    "term": "CI/CD",
+    "aliases": ["ci cd", "continuous integration"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "integrasi & pengiriman berkelanjutan",
+    "definition": "Automated pipelines that build, test, verify, and deploy software changes continuously on every commit or pull request.",
+    "example": "CI/CD catches failing Rust tests before code merges to main."
+  },
+  {
+    "term": "Git",
+    "aliases": ["version control", "vcs"],
+    "category": "Tech & AI",
+    "pos": "noun",
+    "id": "sistem kontrol versi",
+    "definition": "A distributed version control system tracking snapshots of source code, branches, and history using content-addressed hashes.",
+    "example": "Branching in Git lets you test Brave optimizations safely."
+  }
+]

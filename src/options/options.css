@@ -233,6 +233,209 @@ select {
   top: -2px;
 }
 
+/* Technical Dictionary (SQLite) Manager */
+.tech-dict-stats-bar {
+  font-size: 12px;
+  color: grey;
+  margin: 4px 0 8px;
+}
+
+.tech-dict-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tech-dict-controls input[type="text"] {
+  flex: 1 1 180px;
+  max-width: none;
+  padding: 4px 6px;
+}
+
+.tech-dict-controls select {
+  margin: 0;
+  padding: 4px;
+}
+
+.tech-dict-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tech-dict-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 4px;
+  margin-bottom: 10px;
+  padding: 2px;
+}
+
+.tech-dict-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: grey;
+  text-align: center;
+}
+
+.tech-dict-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+.tech-dict-row:last-child {
+  border-bottom: none;
+}
+
+.tech-dict-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tech-dict-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.tech-dict-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(51, 143, 255, 0.15);
+  color: #2563eb;
+}
+
+.tech-dict-badge-user {
+  background: rgba(46, 139, 87, 0.18);
+  color: #2e8b57;
+}
+
+.tech-dict-row-def {
+  font-size: 11.5px;
+  color: grey;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.tech-dict-row-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tech-dict-row-actions button {
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tech-dict-editor {
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 4px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+
+.tech-dict-editor-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.tech-dict-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.tech-dict-grid label,
+.tech-dict-full {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  cursor: default;
+}
+
+.tech-dict-full {
+  margin-bottom: 6px;
+}
+
+.tech-dict-editor input[type="text"],
+.tech-dict-editor textarea {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.tech-dict-btn-row,
+.tech-dict-io-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.tech-dict-btn-row button,
+.tech-dict-io-row button {
+  padding: 4px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tech-dict-io-row select {
+  margin: 0;
+  padding: 3px;
+  font-size: 12px;
+}
+
+.tech-dict-status {
+  font-size: 12px;
+  min-height: 16px;
+  margin: 4px 0 8px;
+  color: grey;
+}
+
+@media (prefers-color-scheme: dark) {
+  .tech-dict-badge {
+    background: rgba(123, 179, 255, 0.18);
+    color: #7bb3ff;
+  }
+
+  .tech-dict-badge-user {
+    background: rgba(74, 222, 128, 0.18);
+    color: #4ade80;
+  }
+
+  .tech-dict-row-def,
+  .tech-dict-stats-bar,
+  .tech-dict-empty {
+    color: lightgray;
+  }
+}
+
 /* 'What's new' button color */
 /* #selecton-version a { color: #55b5ff !important; text-decoration: none; } */
 a {
