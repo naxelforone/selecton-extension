@@ -5,6 +5,7 @@ mod dict_parse;
 mod html;
 mod math;
 mod tech_dict;
+mod text_ops;
 mod time;
 mod units;
 
@@ -367,6 +368,8 @@ struct DictPreflightRequest {
     cache_enabled: bool,
     #[serde(default)]
     providers: Vec<PreflightProviderReq>,
+    #[serde(default)]
+    translation_providers: Vec<PreflightProviderReq>,
 }
 
 #[derive(Debug, Serialize)]
@@ -386,6 +389,7 @@ struct DictPreflightResponse {
     query_keys: DictQueryKeys,
     cached_translation: Option<CacheEntry>,
     provider_states: HashMap<String, PreflightProviderState>,
+    translation_provider_states: HashMap<String, CacheEntry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -470,6 +474,15 @@ pub extern "C" fn wasm_dict_preflight(ptr: *const u8, len: usize) -> u64 {
         provider_states.insert(p.id.clone(), PreflightProviderState { cached, missed });
     }
 
+    let mut translation_provider_states = HashMap::with_capacity(req.translation_providers.len());
+    if req.cache_enabled {
+        for tp in &req.translation_providers {
+            if let Some((entry, _)) = with_cache(|c| c.get("tr_prov", &req.text, &tp.cache_key, req.now_ms, false)) {
+                translation_provider_states.insert(tp.id.clone(), entry);
+            }
+        }
+    }
+
     let resp = DictPreflightResponse {
         clean_term,
         norm_term,
@@ -478,8 +491,61 @@ pub extern "C" fn wasm_dict_preflight(ptr: *const u8, len: usize) -> u64 {
         query_keys,
         cached_translation,
         provider_states,
+        translation_provider_states,
     };
     pack_output(serde_json::to_string(&resp).unwrap_or_else(|_| "{}".to_string()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CleanAiRequest {
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatchHeadwordRequest {
+    query: String,
+    dict_word: String,
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_clean_ai_response(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    let raw = match serde_json::from_str::<CleanAiRequest>(input) {
+        Ok(r) => r.text,
+        Err(_) => input.to_string(),
+    };
+    let text = text_ops::clean_ai_response(&raw);
+    pack_output(serde_json::to_string(&serde_json::json!({ "text": text })).unwrap_or_else(|_| r#"{"text":""}"#.to_string()))
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_match_headword(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    let close = match serde_json::from_str::<MatchHeadwordRequest>(input) {
+        Ok(r) => text_ops::is_close_headword_match(&r.query, &r.dict_word),
+        Err(_) => false,
+    };
+    pack_output(format!(r#"{{"close":{}}}"#, if close { "true" } else { "false" }))
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_parse_translation_response(ptr: *const u8, len: usize) -> u64 {
+    let input = read_input(ptr, len);
+    let resp = match serde_json::from_str::<text_ops::ParseTranslationRequest>(input) {
+        Ok(req) => match text_ops::parse_translation_response(&req) {
+            Some(parsed) => serde_json::json!({
+                "ok": true,
+                "translation": parsed.translation,
+                "srcLang": parsed.src_lang,
+                "provider": parsed.provider,
+            }),
+            None => serde_json::json!({ "ok": false }),
+        },
+        Err(_) => serde_json::json!({ "ok": false }),
+    };
+    pack_output(serde_json::to_string(&resp).unwrap_or_else(|_| r#"{"ok":false}"#.to_string()))
 }
 
 #[no_mangle]
@@ -671,9 +737,11 @@ mod tests {
             "id",
             CacheEntry {
                 translation: Some("berjalan".into()),
+                explanation: None,
                 src_lang: Some("en".into()),
                 dictionary: None,
                 provider: Some("google".into()),
+                model: None,
                 timestamp_ms: 1000,
             },
             Some(200),
@@ -754,9 +822,11 @@ mod tests {
             "en",
             CacheEntry {
                 translation: Some("eat".into()),
+                explanation: None,
                 src_lang: Some("id".into()),
                 dictionary: None,
                 provider: Some("Google Translate".into()),
+                model: None,
                 timestamp_ms: 1000,
             },
             Some(200),
@@ -787,9 +857,11 @@ mod tests {
             "id",
             CacheEntry {
                 translation: Some("sementara".into()),
+                explanation: None,
                 src_lang: Some("en".into()),
                 dictionary: None,
                 provider: Some("Google Translate".into()),
+                model: None,
                 timestamp_ms: 1000,
             },
             Some(200),
@@ -937,5 +1009,89 @@ mod tests {
         assert!(mc.has_miss("oxford", "xyz", 2_000));
         mc.clear();
         assert!(!mc.has_miss("oxford", "xyz", 2_000));
+    }
+
+    #[test]
+    fn test_text_ops_and_ai_cache_fields() {
+        // clean_ai_response
+        let cleaned = text_ops::clean_ai_response(
+            "<think>internal reasoning</think>\n```text\n## Title\n**Arti:** sandi\n\n\n\nContoh: AES\n```"
+        );
+        assert_eq!(cleaned, "Title\nArti: sandi\n\nContoh: AES");
+
+        let long_in = "a".repeat(950);
+        let trunc = text_ops::clean_ai_response(&long_in);
+        assert!(trunc.ends_with('…'));
+        assert!(trunc.chars().count() <= 898);
+
+        // is_close_headword_match
+        assert!(text_ops::is_close_headword_match("ciphers", "cipher"));
+        assert!(text_ops::is_close_headword_match("zero day", "zero-day"));
+        assert!(text_ops::is_close_headword_match("incorporating", "incorporate"));
+        assert!(!text_ops::is_close_headword_match("ciphers", "encryption"));
+
+        // parse_translation_response (all 5 providers)
+        let c5 = text_ops::parse_translation_response(&text_ops::ParseTranslationRequest {
+            provider: "clients5".into(),
+            raw_json: r#"[["menggabungkan","en"]]"#.into(),
+            source_lang: Some("auto".into()),
+        }).unwrap();
+        assert_eq!(c5.translation, "menggabungkan");
+        assert_eq!(c5.src_lang, "en");
+
+        let gtx = text_ops::parse_translation_response(&text_ops::ParseTranslationRequest {
+            provider: "gtx".into(),
+            raw_json: r#"{"sentences":[{"trans":"sandi"}],"src":"en"}"#.into(),
+            source_lang: None,
+        }).unwrap();
+        assert_eq!(gtx.translation, "sandi");
+
+        let mm = text_ops::parse_translation_response(&text_ops::ParseTranslationRequest {
+            provider: "mymemory".into(),
+            raw_json: r#"{"responseStatus":200,"responseData":{"translatedText":"halo"}}"#.into(),
+            source_lang: Some("en".into()),
+        }).unwrap();
+        assert_eq!(mm.translation, "halo");
+        assert!(text_ops::parse_translation_response(&text_ops::ParseTranslationRequest {
+            provider: "mymemory".into(),
+            raw_json: r#"{"responseStatus":429,"responseData":{"translatedText":"limit"}}"#.into(),
+            source_lang: Some("en".into()),
+        }).is_none());
+
+        let dl = text_ops::parse_translation_response(&text_ops::ParseTranslationRequest {
+            provider: "deepl_free".into(),
+            raw_json: r#"{"translations":[{"detected_source_language":"EN","text":"menggabungkan"}]}"#.into(),
+            source_lang: None,
+        }).unwrap();
+        assert_eq!(dl.src_lang, "en");
+        assert_eq!(dl.translation, "menggabungkan");
+
+        let lt = text_ops::parse_translation_response(&text_ops::ParseTranslationRequest {
+            provider: "libretranslate".into(),
+            raw_json: r#"{"translatedText":"enkripsi","detectedLanguage":{"language":"en"}}"#.into(),
+            source_lang: None,
+        }).unwrap();
+        assert_eq!(lt.translation, "enkripsi");
+
+        // CacheEntry explanation + model round-trip
+        let mut cache = LruCache::new();
+        cache.put(
+            "ai_explain",
+            "cipher",
+            "groq:id",
+            CacheEntry {
+                translation: None,
+                explanation: Some("Arti: algoritma sandi".into()),
+                src_lang: Some("id".into()),
+                dictionary: None,
+                provider: Some("Groq".into()),
+                model: Some("openai/gpt-oss-20b".into()),
+                timestamp_ms: 10_000,
+            },
+            None,
+        );
+        let (hit, _) = cache.get("ai_explain", "cipher", "groq:id", 11_000, false).unwrap();
+        assert_eq!(hit.explanation.as_deref(), Some("Arti: algoritma sandi"));
+        assert_eq!(hit.model.as_deref(), Some("openai/gpt-oss-20b"));
     }
 }

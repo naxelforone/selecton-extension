@@ -216,7 +216,29 @@ export async function wasmDictPreflight(req) {
     nowMs: (req && req.nowMs) || Date.now(),
     cacheEnabled: req && req.cacheEnabled !== false,
     providers: Array.isArray(req && req.providers) ? req.providers : [],
+    translationProviders: Array.isArray(req && req.translationProviders) ? req.translationProviders : [],
   });
+}
+
+export async function wasmCleanAiResponse(text) {
+  await initWasm();
+  const res = callWasmJson(wasmExports.wasm_clean_ai_response, { text: String(text || '') });
+  return res && typeof res.text === 'string' ? res.text : String(text || '');
+}
+
+export async function wasmMatchHeadword(query, dictWord) {
+  await initWasm();
+  const res = callWasmJson(wasmExports.wasm_match_headword, {
+    query: String(query || ''),
+    dictWord: String(dictWord || ''),
+  });
+  return Boolean(res && res.close);
+}
+
+export async function wasmParseTranslationResponse(req) {
+  await initWasm();
+  const res = callWasmJson(wasmExports.wasm_parse_translation_response, req);
+  return res && res.ok ? res : null;
 }
 
 export async function wasmMissPut(providerKey, normTerm) {

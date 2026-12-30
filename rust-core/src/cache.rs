@@ -39,11 +39,15 @@ pub struct DictionaryPayload {
 pub struct CacheEntry {
     pub translation: Option<String>,
     #[serde(default)]
+    pub explanation: Option<String>,
+    #[serde(default)]
     pub src_lang: Option<String>,
     #[serde(default)]
     pub dictionary: Option<DictionaryPayload>,
     #[serde(default)]
     pub provider: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
     pub timestamp_ms: u64,
 }
 

@@ -1,132 +1,90 @@
-### <img src="./screenshots/banner.png" alt="SelectON — Customizable pop-up on text selection" >
+# SelectON — Brave Optimized (Rust/WASM)
 
-[![Changelog](https://img.shields.io/chrome-web-store/v/pemdbnndbdpbelmfcddaihdihdfmnadi?label=version&color=yellow)](./CHANGELOG.md)
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/users/pemdbnndbdpbelmfcddaihdihdfmnadi?label=users&logo=googlechrome&logoColor=white&color=blue)](https://chrome.google.com/webstore/detail/selection-actions/pemdbnndbdpbelmfcddaihdihdfmnadi)
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/rating/pemdbnndbdpbelmfcddaihdihdfmnadi)](https://chrome.google.com/webstore/detail/selecton/pemdbnndbdpbelmfcddaihdihdfmnadi/reviews)
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/rating-count/pemdbnndbdpbelmfcddaihdihdfmnadi?style=flat&label=reviews)](https://chrome.google.com/webstore/detail/selecton/pemdbnndbdpbelmfcddaihdihdfmnadi/reviews)
-[![Mozilla Add-on](https://img.shields.io/amo/users/selection-actions?color=%23FF6611&label=users&logo=Firefox)](https://addons.mozilla.org/firefox/addon/selection-actions/)
-![Created](https://img.shields.io/github/created-at/emvaized/selecton-extension?color=purple&label=created)
-[![Support this project](https://img.shields.io/badge/%E2%9D%A4%EF%B8%8F_Support_this_project-grey)](https://github.com/emvaized/selecton-extension?tab=readme-ov-file#donate)
+A fast, privacy-focused **Manifest V3** browser extension fork of [SelectON](https://github.com/emvaized/selecton-extension), rebuilt with a **Rust/WebAssembly core**, an editable offline **SQLite 3 Technical Dictionary + Personal Notes**, unified **Dictionary-first + Translate** popups, optional **multi-provider translation**, and on-demand **`✦ AI` Explain**.
 
+> Built and tuned for Brave / Chromium MV3 with **English UI** and **Indonesian (`id`)** translation/conversion optimizations.
 
+---
 
-### Features
-* Copy or search any text in one click — especially useful for laptops
-* Customizable appearance for tooltip and custom text selection color
-* Currency converter (supports 30+ currencies & 10+ crypto currencies)
-* Basic units converter (metric/imperial) and timezones conversion
-* Contextual buttons depending on selected text, such as 'Open link', 'Translate', 'Show on map', CSS color preview and more 
-* Smart selection - automatic snapping of text selection by words, so you'll never lose that last letter again
-* Selection handles, which allow to quickly edit text selection
-* Live translation of the selected text on hovering the "Translate" button
-* Dictionary button, which fetches definition from Wikipedia on hover
-* Highlighter button, which allows to highlight specific text on page and quickly find it later
+## Key Features
 
-<a href="https://addons.mozilla.org/firefox/addon/selection-actions/"><img src="https://user-images.githubusercontent.com/585534/107280546-7b9b2a00-6a26-11eb-8f9f-f95932f4bfec.png" alt="Get for Firefox"></a> &nbsp; <a href="https://chrome.google.com/webstore/detail/selection-actions/pemdbnndbdpbelmfcddaihdihdfmnadi"><img src="https://developer.chrome.com/static/docs/webstore/branding/image/iNEddTyWiMfLSwFD6qGq.png" alt="Get for Chrome" height=65 ></a>
+- **Rust/WebAssembly Engine (`rust-core/` → `selecton_core.wasm`, ~335 KB)**
+  - Zero-`eval` safe math evaluator, currency/crypto converter, bidirectional metric/imperial + Indonesian unit converter (`ons`, `inci`), WIB timezone converter, HTML stripper, and Indonesian detection.
+  - High-speed **LRU cache** (2,000 entries, 30-day TTL) + negative **miss cache** + single-call **preflight** across dictionary & multi-provider translation caches.
+  - In-WASM JSON parsing for Oxford Languages, Free Dictionary, Wiktionary, KBBI, Wikipedia, Google Translate (`clients5`/`gtx`), MyMemory, DeepL Free, and LibreTranslate.
+  - Linear-time AI explanation sanitizer (`<think>` block & markdown stripping) and alphanumeric headword-inflection matching.
+- **Offline SQLite 3 Technical Dictionary + Personal Notes (`sql.js` + IndexedDB)**
+  - Ships with **158 curated terms / 166 aliases** across **Computers, Programming, Security, Physics, and Tech & AI** (stored in `src/data/tech-dictionary.sqlite`, persisted in IndexedDB `selecton_tech_sqlite`).
+  - Editable via **Options → Technical Dictionary (SQLite)** or any external SQLite tool (DB Browser for SQLite, DBeaver, `sqlite3`). Supports `.sqlite` export/import/merge/reset. See [TECH_DICTIONARY.md](./src/data/TECH_DICTIONARY.md).
+  - **Personal Term Notes:** click `+ Note` / `✎ Note` in any popup header to attach searchable notes saved inside SQLite.
+- **Unified Dictionary-First + Inline Translation Popup**
+  - Combines Translate and Dictionary into one clean popup ordered **`Search → Copy → Translate → Dictionary → Highlight → Expand → Copy Link → Quote`**.
+  - Parallel priority racing with 900 ms hedge fallback + click-to-stream multi-source pill bar (`Tech DB`, `Oxford`, `KBBI`, `Free Dict`, `Wiktionary`, `Wikipedia`, `Translate`).
+  - Always preserves the **inline translation** (`incorporate → menggabungkan`) alongside dictionary definitions using automatic background backfill.
+  - Smart **match-quality detection** (`matchType`) prevents loose alias matches from hijacking distinct words and shows `≈ matched for "<query>"` when headwords differ.
+- **Optional Multi-Provider Translation**
+  - Default: **Google Translate** (fast, keyless, `id ↔ en` auto-reverse).
+  - Optional toggles in **Options → Translation & AI Explain**: **MyMemory** (free; optional email boosts quota 5k → 50k chars/day), **DeepL API Free** (500k chars/mo free tier with `:fx` key), and **LibreTranslate** (self-hosted/custom URL).
+  - Hover queries only your #1 provider (cached); clicking compares all enabled providers in parallel.
+- **On-Demand `✦ AI` Explain (Free Cloud APIs)**
+  - Click **`✦ AI`** in the popup header to get a context-aware explanation (captures ~160 chars of surrounding sentence, toggleable in Options) **in Bahasa Indonesia by default** (configurable).
+  - Zero calls until clicked; results are cached in Rust/WASM LRU memory.
+  - Cloud-only `Auto` fallback chain: **Groq** (`openai/gpt-oss-20b` → `qwen/qwen3.8-27b`) → **Google Gemini** (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite`) → **OpenRouter** (`openrouter/free`) → keyless **Pollinations.ai**.
+  - API keys stay exclusively in `chrome.storage.local` and are read only by the background service worker.
+- **Brave MV3 & Indonesian Optimizations**
+  - Strict MV3 CSP (`script-src 'self' 'wasm-unsafe-eval'`), no `new Function()` / `eval()` in content scripts, no `window.open()` in background.
+  - Indonesian number formatting (dot `.` thousands, comma `,` decimal), `IDR`/`USD` defaults, `Rp 50.000,-`, `Rp 150rb`, `2,5 jt IDR`, KBBI via `id.wiktionary.org`, and WIB timezone conversion.
+  - Local AI (Ollama / Browser AI) is **disabled by default** and strictly opt-in.
 
+---
 
-## Screenshots
-| ![Screenshot 1](./screenshots/screenshot.png) |
-|-|
-<details>
-<summary>More screenshots</summary>
+## Architecture Overview
 
-| ![Screenshot 3](./screenshots/screenshot_3.png) |
-|-|
-| ![Screenshot 2](./screenshots/screenshot_2.png) |
-|-|
+| Component | Entry / Directory | Bundling |
+|---|---|---|
+| Rust/WASM Core | `rust-core/src/` → `src/wasm/selecton_core.wasm` | `cargo build --release --target wasm32-unknown-unknown` |
+| Background Service Worker | `src/functions/background.js` + `src/background/*.js` | Webpack ES module bundle (`dist/background.js`) |
+| Content Script UI | `src/data/*.js`, `src/functions/**`, `src/ui/**`, `src/index.js` | Concatenated global scope (`dist/content.js`) |
+| Options & Managers | `src/options/{options,providers-manager,tech-dict-manager}.js` | Copied static assets (`dist/options/`) |
+| Technical Dictionary DB | `scripts/seed-data/*.json` → `src/data/tech-dictionary.sqlite` | `sql.js` + IndexedDB (`dist/data/`) |
 
-</details>
+For contributor and AI agent conventions, see [AGENT.md](./AGENT.md).
 
-## FAQ
+---
 
-Moved to the Wiki page – [read here](https://github.com/emvaized/selecton-extension/wiki/FAQ-(Frequently-Asked-Questions))
+## Building & Verifying
 
-## Donate
-If you really enjoy this project, please consider supporting its further development with a small donation! 
+### Prerequisites
+- Node.js (v20+ / v26 LTS) & npm
+- Rust with `wasm32-unknown-unknown` target *(only required when modifying `rust-core/`)*
+  - On Windows with the project's portable toolchain: run `. .\.toolchain\env.ps1` first.
 
-<a href="https://ko-fi.com/emvaized"><img src="https://storage.ko-fi.com/cdn/kofi5.png?v=6" alt="Support on Ko-fi" height="40"></a> &nbsp; <a href="https://patreon.com/emvaized"><img src="https://github.com/emvaized/emvaized.github.io/blob/main/donate/assets/patreon-donate-button.png?raw=true" alt="Patreon" height="40" /></a> &nbsp; <a href="https://liberapay.com/emvaized/donate"><img alt="Donate using Liberapay" src="https://liberapay.com/assets/widgets/donate.svg" height="40"></a> &nbsp; <a href="https://emvaized.github.io/donate/bitcoin/"><img src="https://github.com/emvaized/emvaized.github.io/blob/main/donate/bitcoin/assets/bitcoin-donate-button.png?raw=true" alt="Donate Bitcoin" height="40" /></a>
+### Commands
+```powershell
+# Install dependencies
+npm install
 
-## Currency conversion
-In order to make extension more autonomous, currency rates are set to be updated every 2 weeks, and at the moment of conversion data may not be 100% accurate. Currency conversion output is intended to be used only for a quick estimation. You can decrease update interval in extension's settings if needed, but minimal value for now is 7 days to not cause too much load on API servers. Currency rates are fetched from fawazahmed0's [currency-api](https://github.com/fawazahmed0/exchange-api/blob/main/README.md).
+# Run Rust unit tests & rebuild WASM core
+cargo test --manifest-path rust-core/Cargo.toml
+npm run build.wasm
 
-<details>
-  <summary>List of the supported currencies</summary>
-  
+# Rebuild SQLite dictionary from scripts/seed-data/*.json
+npm run seed.dict
+
+# Build Brave / Chrome MV3 extension into dist/
+npm run build.chrome
+
+# Run full automated verification suite
+node scripts/verify-extension.mjs
 ```
-AUD — Australian Dollar
-BGN — Bulgarian Lev
-BRL — Brazilian real
-CAD — Canadian Dollar
-CHF — Swiss Franc
-CNY — Chinese Yuan
-CRC — Costa Rican Colon 
-CZK — Czech Koruna
-DKK — Danish Krone 
-EUR — Euro
-GBP — British Pound 
-HKD — Hong Kong dollar
-ILS — Israeli New Sheqel
-INR — Indian Rupee
-IRR — Iranian Rial
-JPY — Japanese Yen
-KPW — North Korean Won
-KRW — South Korean Won
-KZT — Kazakhstani Tenge
-MNT — Mongolian Tugrik 
-MXN — Mexican Peso
-NGN — Nigerian Naira
-NOK — Norwegian krone
-PLN — Polish złoty
-RUB — Russian Ruble
-SAR — Saudi Riyal
-SEK — Swedish Krona
-TRY — Turkish Lira 
-UAH — Ukrainian Hryvnia
-USD — United States Dollar
-VND — Vietnamese Dong
-ZAR — Rand
 
-Crypto:
-BTC — Bitcoin
-ETH — Etherium
-LTC — Litecoin
-ADA — Cardano
-BCH — Bitcoin Cash
-XRP — Ripple
-ZEC — Zcash
-XMR — Monero
-ZCL — ZClassic
-DOGE — Dogecoin
-IOTA (MIOTA)
-EOS
-```
-</details>
+### Load in Brave / Chrome
+1. Open `brave://extensions` (or `chrome://extensions`).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select the `dist/` folder.
+4. Click **Test page** in extension settings to try conversions, SQLite terms, inline translation, notes, and `✦ AI` Explain.
 
-## Contribution
-You can make SelectON better without even knowing how to code:
-- Provide translation for your language: [Base English file](./src/_locales/en/messages.json)
-- Add your currency to the list of supported currencies: [Currencies list](./src/data/currencies.js)
-- SelectON relies on looking for keywords in the selected text. Enhance them with keywords for your language: [Keywords](./src/data/keywords.js)
+---
 
-Make your changes, and then create pull request here on GitHub so I can merge it.
-Also, you can always write me an [email](mailto:maximtsyba@gmail.com) to share your ideas and suggestions.
-
-**Some ideas for future releases**
-
-- [ ] Advanced buttons editor, which allows to quickly turn on/off buttons and change reorder them with drag'n'drop
-- [ ] Cloud sync of settings using browser account sync
-- [ ] Ability to turn on/off background blur for tooltip and hover panels
-- [ ] Make separate tab for markers in the extension popup, with separate category for markers for currently open page
-- [ ] Translation and Search buttons for text fields
-
-## Building
-- `npm install` to install all dependencies
-- `npm run build` to generate `dist` folder with minimized code of the extension
-- (optional) `npm run build.chrome` to generate `dist` folder for Chromium-based browsers (with few chagnes to Manifest)
-
-## My other browser extensions and projects
-* <img src="https://github.com/emvaized/open-in-popup-window-extension/blob/main/src/assets/icon_new.png?raw=true" width="20"> [Open in Popup Window](https://github.com/emvaized/open-in-popup-window-extension) – quickly open any links and images in a small popup window with no browser controls
-* <img src="https://github.com/emvaized/circle-mouse-gestures/blob/master/src/assets/icons/icon-new.png?raw=true" width="20"> [Circle Mouse Gestures](https://github.com/emvaized/circle-mouse-gestures) – better mouse gestures, with visual representation of all available actions
-* <img src="https://github.com/emvaized/text-reflow-on-zoom-mobile/blob/main/src/icon.png?raw=true" width="20"> [Text reflow on zoom](https://github.com/emvaized/text-reflow-on-zoom-mobile) – userscript and mobile browser extension which reflows all text after a pinch gesture
-* <img src="https://github.com/emvaized/modern_inverted_mouse_cursors/blob/main/screenshots/illustration_of_inversion.gif?raw=true" width="20"> [Modern Inverted Mouse Cursors](https://www.patreon.com/emvaized/posts/modern-inverted-168795915) – cursor pack for Windows 10/11 which inverts all colors behind cursors 
+## Credits
+Based on upstream [SelectON](https://github.com/emvaized/selecton-extension) by emvaized. Currency rates powered by [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) and CryptoCompare.

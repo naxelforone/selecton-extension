@@ -750,3 +750,140 @@ assert.ok(backgroundJs.includes('translateOnly'), 'background.js must support tr
 assert.ok(backgroundJs.includes('needsTranslation'), 'background.js must emit needsTranslation when secondary translation is still in flight');
 assert.ok(contentJs.includes('fillMissingInlineTranslation'), 'content.js must define fillMissingInlineTranslation');
 console.log('✓ Dictionary inline translation preservation verified');
+
+// 13. Verify new Rust/WASM text_ops exports, ai_explain cache fields, preflight translationProviderStates & modular refactor
+const cleanedWasm = callWasm(ex.wasm_clean_ai_response, {
+  text: '<think>hidden</think>\n```text\n## Heading\n**Arti:** sandi\n\n\n\nContoh: AES\n```',
+});
+assert.equal(cleanedWasm.text, 'Heading\nArti: sandi\n\nContoh: AES');
+
+assert.equal(callWasm(ex.wasm_match_headword, { query: 'ciphers', dictWord: 'cipher' }).close, true);
+assert.equal(callWasm(ex.wasm_match_headword, { query: 'incorporating', dictWord: 'incorporate' }).close, true);
+assert.equal(callWasm(ex.wasm_match_headword, { query: 'ciphers', dictWord: 'encryption' }).close, false);
+
+const wC5 = callWasm(ex.wasm_parse_translation_response, {
+  provider: 'clients5',
+  rawJson: JSON.stringify([['menggabungkan', 'en']]),
+  sourceLang: 'auto',
+});
+assert.equal(wC5.ok, true);
+assert.equal(wC5.translation, 'menggabungkan');
+assert.equal(wC5.srcLang, 'en');
+
+const wGtx = callWasm(ex.wasm_parse_translation_response, {
+  provider: 'gtx',
+  rawJson: JSON.stringify({ sentences: [{ trans: 'sandi' }], src: 'en' }),
+});
+assert.equal(wGtx.ok, true);
+assert.equal(wGtx.translation, 'sandi');
+
+const wMmOk = callWasm(ex.wasm_parse_translation_response, {
+  provider: 'mymemory',
+  rawJson: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'halo' } }),
+  sourceLang: 'en',
+});
+assert.equal(wMmOk.ok, true);
+assert.equal(wMmOk.translation, 'halo');
+const wMm429 = callWasm(ex.wasm_parse_translation_response, {
+  provider: 'mymemory',
+  rawJson: JSON.stringify({ responseStatus: 429, responseData: { translatedText: 'quota' } }),
+  sourceLang: 'en',
+});
+assert.equal(wMm429.ok, false);
+
+const wDl = callWasm(ex.wasm_parse_translation_response, {
+  provider: 'deepl_free',
+  rawJson: JSON.stringify({ translations: [{ detected_source_language: 'EN', text: 'enkripsi' }] }),
+});
+assert.equal(wDl.ok, true);
+assert.equal(wDl.translation, 'enkripsi');
+assert.equal(wDl.srcLang, 'en');
+
+const wLt = callWasm(ex.wasm_parse_translation_response, {
+  provider: 'libretranslate',
+  rawJson: JSON.stringify({ translatedText: 'kriptografi', detectedLanguage: { language: 'en' } }),
+});
+assert.equal(wLt.ok, true);
+assert.equal(wLt.translation, 'kriptografi');
+
+// ai_explain CacheEntry preserves explanation & model
+callWasm(ex.wasm_cache_put, {
+  kind: 'ai_explain',
+  text: 'cipher',
+  targetLang: 'groq:id',
+  entry: {
+    translation: null,
+    explanation: 'Arti: algoritma sandi',
+    srcLang: 'id',
+    dictionary: null,
+    provider: 'Groq',
+    model: 'openai/gpt-oss-20b',
+    timestampMs: Date.now(),
+  },
+  maxEntries: 2000,
+});
+const aiHit = callWasm(ex.wasm_cache_get, {
+  kind: 'ai_explain',
+  text: 'cipher',
+  targetLang: 'groq:id',
+  nowMs: Date.now(),
+  allowFuzzy: false,
+});
+assert.equal(aiHit.hit, true);
+assert.equal(aiHit.entry.explanation, 'Arti: algoritma sandi');
+assert.equal(aiHit.entry.model, 'openai/gpt-oss-20b');
+
+// preflight returns translationProviderStates for multi-provider caches
+callWasm(ex.wasm_cache_put, {
+  kind: 'tr_prov',
+  text: 'cipher',
+  targetLang: 'deepl_free:id',
+  entry: {
+    translation: 'sandi',
+    srcLang: 'en',
+    dictionary: null,
+    provider: 'DeepL Free',
+    timestampMs: Date.now(),
+  },
+  maxEntries: 2000,
+});
+const preTr = callWasm(ex.wasm_dict_preflight, {
+  text: 'cipher',
+  targetLang: 'id',
+  nowMs: Date.now(),
+  cacheEnabled: true,
+  providers: [],
+  translationProviders: [{ id: 'deepl_free', cacheKey: 'deepl_free:id' }],
+});
+assert.equal(preTr.translationProviderStates.deepl_free.translation, 'sandi');
+
+// Refactored modular files & docs
+const expectedModules = [
+  'src/background/http-utils.js',
+  'src/background/local-ai.js',
+  'src/background/translation-engine.js',
+  'src/background/dictionary-engine.js',
+  'src/background/lookup-orchestrator.js',
+  'src/background/ai-explain-service.js',
+  'src/background/stream-port.js',
+  'src/background/currency-updater.js',
+  'src/background/tech-db-storage.js',
+  'src/background/tech-notes-db.js',
+  'src/ui/buttons/hover-buttons/popup-dictionary-view.js',
+  'src/ui/buttons/hover-buttons/popup-note-editor.js',
+  'src/ui/buttons/hover-buttons/popup-stream-view.js',
+  'src/options/providers-manager.js',
+  'src/options/tech-dict-manager.js',
+];
+for (const rel of expectedModules) {
+  assert.ok(fs.existsSync(path.join(root, rel)), `Missing refactored module: ${rel}`);
+}
+const bgLines = fs.readFileSync(path.join(root, 'src/functions/background.js'), 'utf8').split(/\r?\n/).length;
+assert.ok(bgLines < 300, `Expected compact background.js (<300 lines), got ${bgLines}`);
+
+const agentMd = fs.readFileSync(path.join(root, 'AGENT.md'), 'utf8');
+assert.ok(agentMd.includes('Rust/WebAssembly-First Policy'), 'AGENT.md must emphasize Rust/WebAssembly-First Policy');
+assert.ok(fs.existsSync(path.join(root, 'README.md')), 'README.md must exist');
+assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes('Rust/WASM'), 'README.md must describe Rust/WASM');
+
+console.log(`✓ Rust/WASM text_ops, ai_explain cache, preflight tr_prov, modular split (background.js=${bgLines} lines) & AGENT.md/README.md verified`);
