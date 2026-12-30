@@ -3,10 +3,14 @@
 
 export const AI_DEFAULT_MODELS = {
   pollinations: 'openai',
-  groq: 'llama-3.1-8b-instant',
-  gemini: 'gemini-2.5-flash-lite',
-  openrouter: 'meta-llama/llama-3.3-70b-instruct:free',
+  groq: 'openai/gpt-oss-20b',
+  gemini: 'gemini-3.5-flash-lite',
+  openrouter: 'openrouter/free',
 };
+
+const GROQ_FALLBACK_MODELS = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
+const NON_CHAT_GROQ_RE = /(whisper|guard|tts|audio|orpheus|embed|vision-preview|safeguard|prompt-guard)/i;
 
 export const AI_PROVIDER_LABELS = {
   pollinations: 'Pollinations AI',
@@ -26,23 +30,29 @@ export function resolveAiExplainLanguage(setting, targetLang) {
   return 'id';
 }
 
-export function resolveAiExplainProvider(cfg = {}) {
+export function resolveAiExplainProviderChain(cfg = {}) {
   const pref = String(cfg.aiExplainProvider || 'auto').trim().toLowerCase();
   const groqKey = String(cfg.aiExplainGroqKey || '').trim();
   const geminiKey = String(cfg.aiExplainGeminiKey || '').trim();
   const openrouterKey = String(cfg.aiExplainOpenRouterKey || '').trim();
 
-  if (pref === 'groq') return groqKey ? 'groq' : 'pollinations';
-  if (pref === 'gemini') return geminiKey ? 'gemini' : 'pollinations';
-  if (pref === 'openrouter') return openrouterKey ? 'openrouter' : 'pollinations';
-  if (pref === 'pollinations') return 'pollinations';
-  if (pref === 'local') return 'local';
+  if (pref === 'groq') return [groqKey ? 'groq' : 'pollinations'];
+  if (pref === 'gemini') return [geminiKey ? 'gemini' : 'pollinations'];
+  if (pref === 'openrouter') return [openrouterKey ? 'openrouter' : 'pollinations'];
+  if (pref === 'pollinations') return ['pollinations'];
+  if (pref === 'local') return ['local'];
 
   // 'auto': strictly cloud-based free tier priority — NEVER picks local AI
-  if (groqKey) return 'groq';
-  if (geminiKey) return 'gemini';
-  if (openrouterKey) return 'openrouter';
-  return 'pollinations';
+  const chain = [];
+  if (groqKey) chain.push('groq');
+  if (geminiKey) chain.push('gemini');
+  if (openrouterKey) chain.push('openrouter');
+  chain.push('pollinations');
+  return chain;
+}
+
+export function resolveAiExplainProvider(cfg = {}) {
+  return resolveAiExplainProviderChain(cfg)[0];
 }
 
 export function buildAiExplainPrompt({ text, context = '', language = 'id' }) {
@@ -78,6 +88,8 @@ export function buildAiExplainPrompt({ text, context = '', language = 'id' }) {
 
 export function cleanAiResponse(raw) {
   let out = String(raw || '').trim();
+  // Strip any hidden/raw reasoning blocks from reasoning-capable models
+  out = out.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   // Strip outer markdown code fences if model wrapped answer
   out = out.replace(/^```(?:[a-zA-Z0-9_-]+)?\s*/i, '').replace(/\s*```$/i, '').trim();
   // Strip excessive markdown bold/heading markers for compact tooltip readability
@@ -155,7 +167,56 @@ async function callPollinations(prompt, model, timeoutMs, signal) {
   return { explanation: cleaned, provider: 'Pollinations AI', model: chosenModel };
 }
 
+async function discoverGroqChatModel(apiKey, timeoutMs = 5000, signal = null) {
+  try {
+    const res = await fetchWithAbort(
+      'https://api.groq.com/openai/v1/models',
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}` },
+      },
+      timeoutMs,
+      signal
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const list = Array.isArray(json && json.data) ? json.data : [];
+    const candidates = list
+      .map((m) => String((m && m.id) || '').trim())
+      .filter((id) => id && !NON_CHAT_GROQ_RE.test(id));
+    if (candidates.length === 0) return null;
+    // Prefer compact fast open models when available
+    const preferred =
+      candidates.find((id) => /gpt-oss-20b/i.test(id)) ||
+      candidates.find((id) => /qwen.*(27b|32b|14b|8b)/i.test(id)) ||
+      candidates.find((id) => /llama.*8b|gemma/i.test(id)) ||
+      candidates[0];
+    return preferred || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function callOpenAiCompatible({ url, apiKey, model, prompt, providerName, extraHeaders = {}, timeoutMs = 10000, signal = null }) {
+  const isGroqReasoning = providerName === 'Groq' && (/^openai\/gpt-oss-/i.test(model) || /^qwen\//i.test(model));
+  const payload = {
+    model,
+    messages: [
+      {
+        role: 'system',
+        content: 'You are a concise, accurate bilingual technical & language explainer inside a browser tooltip. Reply in plain text only, no markdown headers.',
+      },
+      { role: 'user', content: prompt },
+    ],
+    temperature: 0.2,
+  };
+  if (isGroqReasoning) {
+    payload.reasoning_effort = 'low';
+    payload.max_completion_tokens = 768;
+  } else {
+    payload.max_tokens = 512;
+  }
+
   const res = await fetchWithAbort(
     url,
     {
@@ -165,18 +226,7 @@ async function callOpenAiCompatible({ url, apiKey, model, prompt, providerName, 
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         ...extraHeaders,
       },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: 'You are a concise, accurate bilingual technical & language explainer inside a browser tooltip. Reply in plain text only, no markdown headers.',
-          },
-          { role: 'user', content: prompt },
-        ],
-        temperature: 0.2,
-        max_tokens: 240,
-      }),
+      body: JSON.stringify(payload),
     },
     timeoutMs,
     signal
@@ -192,7 +242,9 @@ async function callOpenAiCompatible({ url, apiKey, model, prompt, providerName, 
       const errJson = JSON.parse(rawText);
       detail = errJson?.error?.message || '';
     } catch (_) {}
-    throw new Error(`${providerName} HTTP ${res.status}${detail ? `: ${detail.slice(0, 120)}` : ''}`);
+    const err = new Error(`${providerName} HTTP ${res.status}${detail ? `: ${detail.slice(0, 120)}` : ''}`);
+    err.status = res.status;
+    throw err;
   }
 
   const json = JSON.parse(rawText);
@@ -202,9 +254,63 @@ async function callOpenAiCompatible({ url, apiKey, model, prompt, providerName, 
   return { explanation: cleaned, provider: providerName, model };
 }
 
+async function callGroqWithFallback(prompt, apiKey, customModel, timeoutMs = 10000, signal = null) {
+  const models = customModel ? [customModel] : [...GROQ_FALLBACK_MODELS];
+  const tried = new Set();
+  let lastErr = null;
+  let saw404 = false;
+
+  for (const model of models) {
+    if (!model || tried.has(model)) continue;
+    tried.add(model);
+    try {
+      return await callOpenAiCompatible({
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey,
+        model,
+        prompt,
+        providerName: 'Groq',
+        timeoutMs,
+        signal,
+      });
+    } catch (err) {
+      lastErr = err;
+      if (err && err.status === 404) {
+        saw404 = true;
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!customModel && saw404 && !(signal && signal.aborted)) {
+    const discovered = await discoverGroqChatModel(apiKey, 5000, signal);
+    if (discovered && !tried.has(discovered)) {
+      return callOpenAiCompatible({
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey,
+        model: discovered,
+        prompt,
+        providerName: 'Groq',
+        timeoutMs,
+        signal,
+      });
+    }
+  }
+
+  throw lastErr || new Error('Groq request failed');
+}
+
 async function callGemini(prompt, apiKey, model, timeoutMs = 10000, signal = null) {
   const chosenModel = String(model || AI_DEFAULT_MODELS.gemini).trim() || AI_DEFAULT_MODELS.gemini;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const generationConfig = {
+    temperature: 0.2,
+    maxOutputTokens: 768,
+  };
+  if (/^gemini-2\.5-/i.test(chosenModel)) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
   const res = await fetchWithAbort(
     url,
     {
@@ -212,10 +318,7 @@ async function callGemini(prompt, apiKey, model, timeoutMs = 10000, signal = nul
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 260,
-        },
+        generationConfig,
       }),
     },
     timeoutMs,
@@ -232,15 +335,37 @@ async function callGemini(prompt, apiKey, model, timeoutMs = 10000, signal = nul
       const errJson = JSON.parse(rawText);
       detail = errJson?.error?.message || '';
     } catch (_) {}
-    throw new Error(`Gemini HTTP ${res.status}${detail ? `: ${detail.slice(0, 120)}` : ''}`);
+    const err = new Error(`Gemini HTTP ${res.status}${detail ? `: ${detail.slice(0, 120)}` : ''}`);
+    err.status = res.status;
+    throw err;
   }
 
   const json = JSON.parse(rawText);
   const parts = json?.candidates?.[0]?.content?.parts || [];
-  const joined = parts.map((p) => p?.text || '').join('');
+  const joined = parts
+    .filter((p) => p && !p.thought && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('');
   const cleaned = cleanAiResponse(joined);
   if (!cleaned) throw new Error('Empty Gemini response');
   return { explanation: cleaned, provider: 'Gemini', model: chosenModel };
+}
+
+async function callGeminiWithFallback(prompt, apiKey, customModel, timeoutMs = 10000, signal = null) {
+  const models = customModel ? [customModel] : [...GEMINI_FALLBACK_MODELS];
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      return await callGemini(prompt, apiKey, model, timeoutMs, signal);
+    } catch (err) {
+      lastErr = err;
+      if (err && (err.status === 404 || err.status === 403 || err.status === 400)) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr || new Error('Gemini request failed');
 }
 
 async function callLocalAiExplain(prompt, cfg, timeoutMs = 12000, signal = null) {
@@ -280,66 +405,74 @@ export async function runAiExplain({ text, context = '', targetLang = 'id', cfg 
   const language = resolveAiExplainLanguage(cfg.aiExplainLanguage, targetLang);
   const effectiveContext = cfg.aiExplainIncludeContext === false ? '' : context;
   const prompt = buildAiExplainPrompt({ text: cleanText, context: effectiveContext, language });
-  const providerId = resolveAiExplainProvider(cfg);
+  const chain = resolveAiExplainProviderChain(cfg);
   const customModel = String(cfg.aiExplainModel || '').trim();
 
-  try {
-    let result;
-    if (providerId === 'groq') {
-      result = await callOpenAiCompatible({
-        url: 'https://api.groq.com/openai/v1/chat/completions',
-        apiKey: String(cfg.aiExplainGroqKey || '').trim(),
-        model: customModel || AI_DEFAULT_MODELS.groq,
-        prompt,
-        providerName: 'Groq',
-        timeoutMs: 10000,
-        signal,
-      });
-    } else if (providerId === 'gemini') {
-      result = await callGemini(
-        prompt,
-        String(cfg.aiExplainGeminiKey || '').trim(),
-        customModel || AI_DEFAULT_MODELS.gemini,
-        10000,
-        signal
-      );
-    } else if (providerId === 'openrouter') {
-      result = await callOpenAiCompatible({
-        url: 'https://openrouter.ai/api/v1/chat/completions',
-        apiKey: String(cfg.aiExplainOpenRouterKey || '').trim(),
-        model: customModel || AI_DEFAULT_MODELS.openrouter,
-        prompt,
-        providerName: 'OpenRouter',
-        extraHeaders: { 'X-Title': 'SelectON Extension' },
-        timeoutMs: 12000,
-        signal,
-      });
-    } else if (providerId === 'local') {
-      result = await callLocalAiExplain(prompt, cfg, 12000, signal);
-    } else {
-      result = await callPollinations(
-        prompt,
-        customModel && cfg.aiExplainProvider === 'pollinations' ? customModel : AI_DEFAULT_MODELS.pollinations,
-        14000,
-        signal
-      );
-    }
+  let lastErr = null;
+  let lastProviderId = chain[0];
 
-    return {
-      ok: true,
-      explanation: result.explanation,
-      provider: result.provider,
-      providerId,
-      model: result.model,
-      language,
-      cached: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err && err.message ? err.message : 'AI explanation failed',
-      providerId,
-      rateLimited: Boolean(err && err.rateLimited),
-    };
+  for (const providerId of chain) {
+    if (signal && signal.aborted) break;
+    lastProviderId = providerId;
+    try {
+      let result;
+      if (providerId === 'groq') {
+        result = await callGroqWithFallback(
+          prompt,
+          String(cfg.aiExplainGroqKey || '').trim(),
+          customModel,
+          10000,
+          signal
+        );
+      } else if (providerId === 'gemini') {
+        result = await callGeminiWithFallback(
+          prompt,
+          String(cfg.aiExplainGeminiKey || '').trim(),
+          customModel,
+          10000,
+          signal
+        );
+      } else if (providerId === 'openrouter') {
+        result = await callOpenAiCompatible({
+          url: 'https://openrouter.ai/api/v1/chat/completions',
+          apiKey: String(cfg.aiExplainOpenRouterKey || '').trim(),
+          model: customModel || AI_DEFAULT_MODELS.openrouter,
+          prompt,
+          providerName: 'OpenRouter',
+          extraHeaders: { 'X-Title': 'SelectON Extension' },
+          timeoutMs: 12000,
+          signal,
+        });
+      } else if (providerId === 'local') {
+        result = await callLocalAiExplain(prompt, cfg, 12000, signal);
+      } else {
+        result = await callPollinations(
+          prompt,
+          customModel && cfg.aiExplainProvider === 'pollinations' ? customModel : AI_DEFAULT_MODELS.pollinations,
+          14000,
+          signal
+        );
+      }
+
+      return {
+        ok: true,
+        explanation: result.explanation,
+        provider: result.provider,
+        providerId,
+        model: result.model,
+        language,
+        cached: false,
+      };
+    } catch (err) {
+      lastErr = err;
+      // Continue down cloud fallback chain in auto mode (e.g. Groq -> Gemini -> OpenRouter -> Pollinations)
+    }
   }
+
+  return {
+    ok: false,
+    error: lastErr && lastErr.message ? lastErr.message : 'AI explanation failed',
+    providerId: lastProviderId,
+    rateLimited: Boolean(lastErr && lastErr.rateLimited),
+  };
 }

@@ -21,8 +21,10 @@ import {
   buildDeepLRequest,
 } from '../src/background/translate-providers.js';
 import {
+  AI_DEFAULT_MODELS,
   resolveAiExplainLanguage,
   resolveAiExplainProvider,
+  resolveAiExplainProviderChain,
   buildAiExplainPrompt,
   cleanAiResponse,
   hashContextSnippet,
@@ -697,6 +699,17 @@ assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'auto', aiExplainGroq
 assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'auto', aiExplainOpenRouterKey: 'sk-or-test' }), 'openrouter');
 assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'local' }), 'local');
 assert.notEqual(resolveAiExplainProvider({ aiExplainProvider: 'auto', localAiEnabled: true }), 'local');
+assert.equal(AI_DEFAULT_MODELS.groq, 'openai/gpt-oss-20b');
+assert.equal(AI_DEFAULT_MODELS.gemini, 'gemini-3.5-flash-lite');
+assert.equal(AI_DEFAULT_MODELS.openrouter, 'openrouter/free');
+assert.deepEqual(
+  resolveAiExplainProviderChain({ aiExplainProvider: 'auto', aiExplainGroqKey: 'k1', aiExplainGeminiKey: 'k2' }),
+  ['groq', 'gemini', 'pollinations']
+);
+assert.equal(
+  cleanAiResponse('<think>internal reasoning</think>\n```text\n**Arti:** sandi enkripsi\n```'),
+  'Arti: sandi enkripsi'
+);
 
 const promptId = buildAiExplainPrompt({
   text: 'ciphers',
