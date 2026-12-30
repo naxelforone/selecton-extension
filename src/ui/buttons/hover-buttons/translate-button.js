@@ -992,6 +992,7 @@ function setRegularTranslateButton(languageOfSelectedText, selectionLength, word
 function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateButton, mySessionId, autoOpen = false) {
     let requestPromise = null;
     let rendered = false;
+    let prefetchedNeedsTrans = null;
     const hoverDelay = configs.delayToRevealTranslateTooltip ?? 180;
     let streamCtrl = null;
 
@@ -1008,6 +1009,10 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
                 mySessionId,
                 streamCtrl
             );
+        } else if (prefetchedNeedsTrans && !(streamCtrl && liveTranslationPanel._isPinned)) {
+            const pending = prefetchedNeedsTrans;
+            prefetchedNeedsTrans = null;
+            fillMissingInlineTranslation(pending, word, sourceLang, targetLang, liveTranslationPanel, mySessionId, streamCtrl);
         }
         return requestPromise;
     }
@@ -1016,7 +1021,7 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
         translateButton,
         `<div class="selecton-hover-panel-container">${chrome.i18n.getMessage('translating') ?? 'Translating'}...</div>`,
         () => {
-            if (!rendered && !liveTranslationPanel._isPinned) {
+            if ((!rendered || prefetchedNeedsTrans) && !liveTranslationPanel._isPinned) {
                 ensureFetched();
             }
         },
@@ -1049,6 +1054,9 @@ function setLiveTranslateOnHoverButton(word, sourceLang, targetLang, translateBu
                         if (!chrome.runtime.lastError && res && res.ok) {
                             rendered = true;
                             requestPromise = Promise.resolve(res);
+                            if (res.needsTranslation && !res.translation) {
+                                prefetchedNeedsTrans = res;
+                            }
                             streamCtrl.seedInitialResult(res);
                             renderTranslationCard(res, word, liveTranslationPanel, translateButton, false);
                         }
@@ -1249,6 +1257,46 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
     }
 }
 
+function fillMissingInlineTranslation(res, word, sourceLang, targetLang, liveTranslationPanel, mySessionId = tooltipSessionId, streamCtrl = null) {
+    if (!res || !word || !liveTranslationPanel || !liveTranslationPanel.isConnected) return;
+    const payload = buildTranslatePayload(word, sourceLang, targetLang, { translateOnly: true });
+    try {
+        chrome.runtime.sendMessage({ type: 'translate_fast', payload }, (tr) => {
+            if (mySessionId !== tooltipSessionId || !liveTranslationPanel.isConnected) return;
+            if (chrome.runtime.lastError || !tr || !tr.ok || !tr.translation) return;
+            const trText = String(tr.translation).trim();
+            if (!trText || trText.replaceAll(' ', '').toLowerCase() === word.replaceAll(' ', '').toLowerCase()) return;
+
+            res.translation = trText;
+            res.srcLang = tr.srcLang || res.srcLang || '';
+            res.needsTranslation = false;
+
+            if (streamCtrl) {
+                streamCtrl.seedInitialResult({
+                    ok: true,
+                    translation: trText,
+                    srcLang: tr.srcLang || '',
+                    provider: tr.provider || 'Google Translate',
+                    cached: Boolean(tr.cached),
+                });
+            }
+
+            if (!liveTranslationPanel._isPinned) {
+                const headrow = liveTranslationPanel.querySelector('.selecton-dict-headrow');
+                if (headrow && !headrow.querySelector('.selecton-dict-inline-trans')) {
+                    const inlineTrans = document.createElement('span');
+                    inlineTrans.className = 'selecton-dict-inline-trans';
+                    inlineTrans.textContent = `→ ${trText}`;
+                    headrow.appendChild(inlineTrans);
+                    if (liveTranslationPanel._reposition) {
+                        requestAnimationFrame(() => liveTranslationPanel._reposition());
+                    }
+                }
+            }
+        });
+    } catch (_) {}
+}
+
 function fetchTranslationFast(word, sourceLang, targetLang, liveTranslationPanel, translateButton, showResultInButton = false, mySessionId = tooltipSessionId, streamCtrl = null) {
     return new Promise((resolve) => {
         const payload = buildTranslatePayload(word, sourceLang, targetLang);
@@ -1273,6 +1321,9 @@ function fetchTranslationFast(word, sourceLang, targetLang, liveTranslationPanel
                     return;
                 }
                 renderTranslationCard(response, word, liveTranslationPanel, translateButton, showResultInButton);
+                if (response && response.ok && response.needsTranslation && !response.translation && liveTranslationPanel && !showResultInButton) {
+                    fillMissingInlineTranslation(response, word, sourceLang, targetLang, liveTranslationPanel, mySessionId, streamCtrl);
+                }
                 resolve(response);
             });
         } catch (e) {

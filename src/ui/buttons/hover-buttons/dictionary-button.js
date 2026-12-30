@@ -166,15 +166,23 @@ function fetchDefinitionFast(text, definitionPanel, dictButton, mySessionId, str
                 wordEl.textContent = dict.word || text;
                 headrow.appendChild(wordEl);
 
-                if (dict.idGloss) {
+                const rawGloss = (dict.idGloss && res.fromTechDb)
+                    ? dict.idGloss
+                    : (res.translation || dict.idGloss || '');
+                const isSameGloss = rawGloss && rawGloss.replaceAll(' ', '').toLowerCase() === text.replaceAll(' ', '').toLowerCase();
+                const inlineGloss = rawGloss && !isSameGloss ? rawGloss : '';
+                if (inlineGloss) {
                     const glossEl = document.createElement('span');
                     glossEl.className = 'selecton-dict-inline-trans';
-                    glossEl.textContent = `→ ${dict.idGloss}`;
+                    glossEl.textContent = `→ ${inlineGloss}`;
                     headrow.appendChild(glossEl);
                 }
 
                 container.appendChild(headrow);
                 renderDictionarySection(container, dict, { compact: true });
+                if (res.needsTranslation && !inlineGloss && typeof fillMissingInlineTranslation === 'function') {
+                    fillMissingInlineTranslation(res, text, 'auto', configs.languageToTranslate || 'en', definitionPanel, mySessionId, streamCtrl);
+                }
             } else {
                 const fallbackDef = dict?.meanings?.[0]?.definitions?.[0] || nothingFoundLabel;
                 container.textContent = fallbackDef;

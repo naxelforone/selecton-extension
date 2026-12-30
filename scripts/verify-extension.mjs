@@ -744,3 +744,9 @@ assert.ok(configsSrc.includes('"localAiEnabled": false'), 'localAiEnabled must d
 assert.ok(configsSrc.includes('"aiExplainLanguage": "id"'), 'aiExplainLanguage must default to "id"');
 
 console.log('✓ Mismatch detection, multi-provider translation & free cloud AI Explain verified');
+
+// Verify inline translation is preserved on dictionary cards (no 200ms abort cutoff)
+assert.ok(backgroundJs.includes('translateOnly'), 'background.js must support translateOnly backfill mode');
+assert.ok(backgroundJs.includes('needsTranslation'), 'background.js must emit needsTranslation when secondary translation is still in flight');
+assert.ok(contentJs.includes('fillMissingInlineTranslation'), 'content.js must define fillMissingInlineTranslation');
+console.log('✓ Dictionary inline translation preservation verified');
