@@ -535,7 +535,7 @@ export async function initTechDb() {
   return dbInitPromise;
 }
 
-function rowToPayload(row) {
+function rowToPayload(row, matchType = 'exact', matchedQuery = '') {
   const category = String(row.category || 'Tech').trim() || 'Tech';
   const isUser = Number(row.is_user) === 1;
   const synonyms = parseListField(row.synonyms);
@@ -560,6 +560,8 @@ function rowToPayload(row) {
     idGloss: idGloss || null,
     example: example || null,
     isUser,
+    matchType,
+    matchedQuery: matchedQuery || null,
   };
 }
 
@@ -578,6 +580,7 @@ export async function lookupTechTerm(text, precomputedKeys = null) {
   if (!norm) return null;
 
   // Tier 1: exact normalized term or alias (user overrides always win)
+  let matchType = null;
   let row = queryTier(
     db,
     `SELECT t.id, t.term, t.category, t.pos, t.id_gloss, t.definition, t.synonyms, t.example, t.is_user, 0 AS match_rank
@@ -589,6 +592,9 @@ export async function lookupTechTerm(text, precomputedKeys = null) {
      LIMIT 1;`,
     [norm, norm]
   );
+  if (row) {
+    matchType = Number(row.match_rank) === 0 ? 'exact' : 'alias';
+  }
 
   // Tier 2: hyphen/underscore/whitespace-insensitive compact match
   if (!row && compact) {
@@ -603,6 +609,9 @@ export async function lookupTechTerm(text, precomputedKeys = null) {
        LIMIT 1;`,
       [compact, compact]
     );
+    if (row) {
+      matchType = Number(row.match_rank) === 0 ? 'compact' : 'alias_compact';
+    }
   }
 
   // Tier 3: English & Indonesian morphological stems
@@ -619,11 +628,14 @@ export async function lookupTechTerm(text, precomputedKeys = null) {
          LIMIT 1;`,
         [stem, stem]
       );
-      if (row) break;
+      if (row) {
+        matchType = Number(row.match_rank) === 0 ? 'stem' : 'alias_stem';
+        break;
+      }
     }
   }
 
-  return row ? rowToPayload(row) : null;
+  return row ? rowToPayload(row, matchType || 'exact', String(text || '').trim()) : null;
 }
 
 function getStats(db) {

@@ -46,11 +46,12 @@
   },
   {
     "term": "LFI",
-    "aliases": ["local file inclusion", "path traversal"],
+    "aliases": ["local file inclusion"],
     "category": "Security",
     "pos": "noun",
     "id": "inklusi berkas lokal",
     "definition": "A vulnerability letting attackers read or include unintended local server files via crafted paths like ../../etc/passwd.",
+    "synonyms": ["path traversal"],
     "example": "Canonicalize paths and enforce an allowlisted base directory."
   },
   {
@@ -155,20 +156,22 @@
   },
   {
     "term": "brute force",
-    "aliases": ["bruteforce", "credential stuffing"],
+    "aliases": ["bruteforce"],
     "category": "Security",
     "pos": "noun",
     "id": "serangan tebak paksa",
     "definition": "Systematically trying vast combinations of passwords, keys, or tokens until the valid one succeeds.",
+    "synonyms": ["credential stuffing"],
     "example": "Rate limiting, lockout policies, and slow KDFs thwart brute force."
   },
   {
     "term": "hash",
-    "aliases": ["cryptographic hash", "sha256", "sha-256"],
+    "aliases": ["cryptographic hash"],
     "category": "Security",
     "pos": "noun",
     "id": "nilai hash",
     "definition": "A one-way mathematical digest mapping arbitrary input to a fixed-size fingerprint used for integrity checks and password verification.",
+    "synonyms": ["sha256", "sha-256"],
     "example": "SHA-256 verifies downloaded files have not been tampered with."
   },
   {
@@ -182,12 +185,33 @@
   },
   {
     "term": "encryption",
-    "aliases": ["encrypt", "cipher", "ciphertext"],
+    "aliases": ["encrypt"],
     "category": "Security",
     "pos": "noun",
     "id": "enkripsi",
     "definition": "Reversible transformation of plaintext into unreadable ciphertext using a cryptographic algorithm and secret key.",
+    "synonyms": ["cipher", "ciphertext"],
     "example": "Encryption preserves confidentiality; hashing verifies integrity."
+  },
+  {
+    "term": "cipher",
+    "aliases": ["ciphers"],
+    "category": "Security",
+    "pos": "noun",
+    "id": "sandi / algoritma enkripsi",
+    "definition": "An algorithm or system for transforming readable plaintext into encrypted ciphertext and back using a key (e.g., AES, ChaCha20, RSA).",
+    "synonyms": ["encryption algorithm", "cryptosystem", "code"],
+    "example": "TLS 1.3 negotiates modern AEAD ciphers like AES-GCM and ChaCha20-Poly1305."
+  },
+  {
+    "term": "ciphertext",
+    "aliases": ["cipher text"],
+    "category": "Security",
+    "pos": "noun",
+    "id": "teks sandi",
+    "definition": "Encrypted output produced by applying a cipher and key to plaintext, unreadable without decryption.",
+    "synonyms": ["encrypted text", "cryptogram"],
+    "example": "Intercepted HTTPS traffic only exposes ciphertext, not the underlying request."
   },
   {
     "term": "AES",
@@ -209,20 +233,22 @@
   },
   {
     "term": "TLS",
-    "aliases": ["ssl", "tls 1.3"],
+    "aliases": ["tls 1.3"],
     "category": "Security",
     "pos": "noun",
     "id": "keamanan lapisan transport",
     "definition": "The cryptographic protocol securing internet connections (HTTPS, SMTPS) with authentication, confidentiality, and forward secrecy.",
+    "synonyms": ["ssl"],
     "example": "TLS 1.3 completes handshakes in 1 RTT and drops legacy weak ciphers."
   },
   {
     "term": "PKI",
-    "aliases": ["certificate authority", "x.509"],
+    "aliases": [],
     "category": "Security",
     "pos": "noun",
     "id": "infrastruktur kunci publik",
     "definition": "The trust framework of Certificate Authorities, digital certificates, and revocation checks binding public keys to identities.",
+    "synonyms": ["certificate authority", "x.509"],
     "example": "Browsers verify server X.509 certificates via the OS/Brave PKI trust store."
   },
   {
@@ -281,20 +307,22 @@
   },
   {
     "term": "fuzzing",
-    "aliases": ["fuzzer", "afl"],
+    "aliases": ["fuzzer"],
     "category": "Security",
     "pos": "noun",
     "id": "pengujian acak otomatis",
     "definition": "Automated testing feeding massive mutated or random inputs into a program to discover crashes, hangs, or memory bugs.",
+    "synonyms": ["afl"],
     "example": "Coverage-guided fuzzing quickly uncovers parser edge-case bugs."
   },
   {
     "term": "pentest",
-    "aliases": ["penetration testing", "red team"],
+    "aliases": ["penetration testing"],
     "category": "Security",
     "pos": "noun",
     "id": "uji penetrasi",
     "definition": "Authorized simulated cyberattack performed against a system to identify and remediate exploitable security weaknesses.",
+    "synonyms": ["red team"],
     "example": "Always define scope and written permission before starting a pentest."
   },
   {

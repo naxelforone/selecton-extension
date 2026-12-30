@@ -12,6 +12,21 @@ import {
   getProviderShortLabel,
   raceProvidersByPriority,
 } from '../src/background/dict-providers.js';
+import {
+  DEFAULT_TRANSLATION_PROVIDERS,
+  isCloseHeadwordMatch,
+  resolveTranslationProviders,
+  getTranslationProviderLabel,
+  mapDeepLTarget,
+  buildDeepLRequest,
+} from '../src/background/translate-providers.js';
+import {
+  resolveAiExplainLanguage,
+  resolveAiExplainProvider,
+  buildAiExplainPrompt,
+  cleanAiResponse,
+  hashContextSnippet,
+} from '../src/background/ai-explain.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -310,6 +325,12 @@ assert.equal(sqlLookup('BOF').term, 'buffer overflow');
 assert.equal(sqlLookup('XSS').term, 'XSS');
 assert.equal(sqlLookup('zero day').term, 'zero-day');
 assert.equal(sqlLookup('exploits').term, 'exploit');
+assert.equal(sqlLookup('ciphers').term, 'cipher');
+assert.equal(sqlLookup('ciphertext').term, 'ciphertext');
+assert.equal(sqlLookup('encryption').term, 'encryption');
+for (const cleanedWord of ['lock', 'dictionary', 'momentum', 'interference', 'service', 'ping', 'docker', 'version control']) {
+  assert.equal(sqlLookup(cleanedWord), null, `Cleaned overbroad alias "${cleanedWord}" should not hijack Tech DB lookup`);
+}
 assert.equal(sqlLookup('ephemeral'), null);
 assert.equal(sqlLookup('nonexistenttermxyz'), null);
 
@@ -618,9 +639,10 @@ const queriedNote = reimportedNoteDb.exec("SELECT note FROM notes WHERE term_nor
 assert.equal(queriedNote[0].values[0][0], 'Try rate limiting + Argon2id.');
 reimportedNoteDb.close();
 
-// Ensure MyMemory is hidden from streaming pills while kept silently inside translateOnlineChain
-assert.ok(!backgroundJs.includes('id:"mymemory"') && !backgroundJs.includes("id:'mymemory'"),
-  'background.js must NOT emit a visible mymemory streaming pill');
+// Ensure MyMemory is disabled by default (silent fallback only unless user explicitly enables it)
+const configsCheck = fs.readFileSync(path.join(root, 'src/data/configs.js'), 'utf8');
+assert.ok(configsCheck.includes('"id": "mymemory", "name": "MyMemory (Free)", "enabled": false'),
+  'MyMemory must be disabled by default in configs.js');
 assert.ok(backgroundJs.includes('mymemory.translated.net'),
   'background.js should preserve MyMemory as silent fallback');
 
@@ -634,3 +656,78 @@ assert.ok(indexCss.includes('selecton-note-box') && indexCss.includes('selecton-
   'index.css must style inline note box and editor');
 
 console.log('✓ Hidden MyMemory pill, deduplicated Translate pill & inline SQLite term notes verified');
+
+// 12. Verify mismatch detection, multi-provider translation & free cloud AI Explain
+assert.equal(isCloseHeadwordMatch('ciphers', 'cipher'), true);
+assert.equal(isCloseHeadwordMatch('zero day', 'zero-day'), true);
+assert.equal(isCloseHeadwordMatch('exploits', 'exploit'), true);
+assert.equal(isCloseHeadwordMatch('ciphers', 'encryption'), false);
+assert.equal(isCloseHeadwordMatch('BOF', 'buffer overflow'), false);
+
+// Translation providers resolution & DeepL mapping
+const trDefault = resolveTranslationProviders(DEFAULT_TRANSLATION_PROVIDERS);
+assert.equal(trDefault.length, 1);
+assert.equal(trDefault[0].id, 'google');
+assert.equal(getTranslationProviderLabel(trDefault[0]), 'Google');
+const trWithDeepLNoKey = resolveTranslationProviders([
+  { id: 'google', enabled: true },
+  { id: 'deepl_free', enabled: true, apiKey: '' },
+  { id: 'mymemory', enabled: true, email: 'u@example.com' },
+]);
+assert.deepEqual(trWithDeepLNoKey.map((p) => p.id), ['google', 'mymemory']);
+const trWithDeepLKey = resolveTranslationProviders([
+  { id: 'google', enabled: true },
+  { id: 'deepl_free', enabled: true, apiKey: 'abc:fx' },
+]);
+assert.deepEqual(trWithDeepLKey.map((p) => p.id), ['google', 'deepl_free']);
+assert.equal(mapDeepLTarget('id'), 'ID');
+assert.equal(mapDeepLTarget('en'), 'EN-US');
+assert.equal(mapDeepLTarget('zh-CN'), 'ZH-HANS');
+const dlReq = buildDeepLRequest('cipher', 'en', 'id', 'abc:fx');
+assert.equal(dlReq.url, 'https://api-free.deepl.com/v2/translate');
+assert.equal(dlReq.options.headers.Authorization, 'DeepL-Auth-Key abc:fx');
+
+// AI Explain rules: Indonesian default, context included, NEVER picks local in auto mode
+assert.equal(resolveAiExplainLanguage('id', 'en'), 'id');
+assert.equal(resolveAiExplainLanguage('en', 'id'), 'en');
+assert.equal(resolveAiExplainLanguage('target', 'id'), 'id');
+assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'auto' }), 'pollinations');
+assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'auto', aiExplainGeminiKey: 'AIzaTest' }), 'gemini');
+assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'auto', aiExplainGroqKey: 'gsk_test', aiExplainGeminiKey: 'AIzaTest' }), 'groq');
+assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'auto', aiExplainOpenRouterKey: 'sk-or-test' }), 'openrouter');
+assert.equal(resolveAiExplainProvider({ aiExplainProvider: 'local' }), 'local');
+assert.notEqual(resolveAiExplainProvider({ aiExplainProvider: 'auto', localAiEnabled: true }), 'local');
+
+const promptId = buildAiExplainPrompt({
+  text: 'ciphers',
+  context: 'TLS 1.3 negotiates modern AEAD ciphers.',
+  language: 'id',
+});
+assert.ok(promptId.includes('Bahasa Indonesia'), 'Default AI prompt must request Indonesian');
+assert.ok(promptId.includes('TLS 1.3 negotiates modern AEAD ciphers.'), 'AI prompt must include context snippet');
+assert.equal(cleanAiResponse('```text\n**Arti:** sandi enkripsi\n```'), 'Arti: sandi enkripsi');
+assert.ok(hashContextSnippet('hello world').length > 0);
+assert.equal(hashContextSnippet(''), '');
+
+// Host permissions & bundle checks
+for (const host of [
+  'https://text.pollinations.ai/*',
+  'https://api.groq.com/*',
+  'https://generativelanguage.googleapis.com/*',
+  'https://openrouter.ai/*',
+  'https://api-free.deepl.com/*',
+]) {
+  assert.ok(manifest.host_permissions.includes(host), `manifest.json missing host_permission: ${host}`);
+}
+assert.ok(contentJs.includes('ai_explain'), 'content.js must wire ai_explain');
+assert.ok(contentJs.includes('selecton-ai-btn'), 'content.js must render ✦ AI button');
+assert.ok(contentJs.includes('selecton-dict-mismatch'), 'content.js must render mismatch indicator');
+assert.ok(backgroundJs.includes('text.pollinations.ai'), 'background.js must include keyless Pollinations fallback');
+assert.ok(indexCss.includes('selecton-ai-btn') && indexCss.includes('selecton-dict-mismatch'),
+  'index.css must style AI button and mismatch badge');
+assert.ok(!fs.existsSync(path.join(distDir, '_locales', 'id')), 'Must NEVER create src/_locales/id/');
+const configsSrc = fs.readFileSync(path.join(root, 'src/data/configs.js'), 'utf8');
+assert.ok(configsSrc.includes('"localAiEnabled": false'), 'localAiEnabled must default to false');
+assert.ok(configsSrc.includes('"aiExplainLanguage": "id"'), 'aiExplainLanguage must default to "id"');
+
+console.log('✓ Mismatch detection, multi-provider translation & free cloud AI Explain verified');

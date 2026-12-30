@@ -6,6 +6,55 @@ function isLikelySingleWordForDict(text) {
     return core.length >= 2 && !/\d/.test(core);
 }
 
+function isCloseHeadwordMatch(query, dictWord) {
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const q = norm(query);
+    const w = norm(dictWord);
+    if (!q || !w) return false;
+    if (q === w) return true;
+    if (q === `${w}s` || w === `${q}s`) return true;
+    if (q === `${w}es` || w === `${q}es`) return true;
+    if (q.endsWith('ies') && w === `${q.slice(0, -3)}y`) return true;
+    if (w.endsWith('ies') && q === `${w.slice(0, -3)}y`) return true;
+    if (q === `${w}ed` || w === `${q}ed` || q === `${w}d` || w === `${q}d`) return true;
+    if (q === `${w}ing` || w === `${q}ing`) return true;
+    if (q.endsWith('ing') && w === `${q.slice(0, -3)}e`) return true;
+    if (w.endsWith('ing') && q === `${w.slice(0, -3)}e`) return true;
+    return false;
+}
+
+function extractSelectionContextSnippet(targetText, maxChars = 160) {
+    if (configs.aiExplainIncludeContext === false) return '';
+    try {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return '';
+        let node = sel.anchorNode;
+        if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+        if (!node) return '';
+        const block = node.closest('p, li, td, th, blockquote, article, section, pre, h1, h2, h3, h4, h5, h6, div') || node;
+        const full = String(block.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!full) return '';
+        if (full.length <= maxChars) return full;
+        const q = String(targetText || '').trim();
+        const idx = q ? full.toLowerCase().indexOf(q.toLowerCase()) : -1;
+        if (idx === -1) return full.slice(0, maxChars).trim();
+        const half = Math.max(20, Math.floor((maxChars - q.length) / 2));
+        let start = Math.max(0, idx - half);
+        let end = Math.min(full.length, idx + q.length + half);
+        if (start > 0) {
+            const sp = full.indexOf(' ', start);
+            if (sp !== -1 && sp < idx) start = sp + 1;
+        }
+        if (end < full.length) {
+            const sp = full.lastIndexOf(' ', end);
+            if (sp > idx + q.length) end = sp;
+        }
+        return `${start > 0 ? '…' : ''}${full.slice(start, end).trim()}${end < full.length ? '…' : ''}`;
+    } catch (_) {
+        return '';
+    }
+}
+
 function getShortLabelForSource(sourceName) {
     const s = String(sourceName || '').toLowerCase();
     if (s.includes('sqlite') || s.includes('tech db')) return 'Tech DB';
@@ -14,6 +63,8 @@ function getShortLabelForSource(sourceName) {
     if (s.includes('free dict')) return 'Free Dict';
     if (s.includes('wiktionary')) return 'Wiktionary';
     if (s.includes('wikipedia')) return 'Wikipedia';
+    if (s.includes('deepl')) return 'DeepL';
+    if (s.includes('libretranslate')) return 'Libre';
     if (s.includes('mymemory')) return 'MyMemory';
     if (s.includes('local ai')) return 'Local AI';
     if (s.includes('google') || s.includes('translate')) return 'Translate';
@@ -29,7 +80,9 @@ function getCanonicalSourceId(sourceName) {
     if (s.includes('free dict')) return 'free_dict';
     if (s.includes('wiktionary')) return 'wiktionary';
     if (s.includes('wikipedia')) return 'wikipedia';
-    if (s.includes('mymemory')) return 'mymemory';
+    if (s.includes('deepl')) return 'translate_deepl_free';
+    if (s.includes('libretranslate')) return 'translate_libretranslate';
+    if (s.includes('mymemory')) return 'translate_mymemory';
     if (s.includes('local ai')) return 'local_ai';
     return getShortLabelForSource(sourceName).toLowerCase().replace(/\s+/g, '_');
 }
@@ -312,6 +365,8 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
     let isStreaming = false;
     let activePort = null;
     let currentNote = null;
+    let aiState = { status: 'idle', explanation: '', provider: '', model: '', cached: false, error: '', rateLimited: false };
+    let capturedContext = '';
 
     function disconnectStream() {
         isStreaming = false;
@@ -323,6 +378,111 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
     }
 
     panel._disconnectStream = disconnectStream;
+
+    function triggerAiExplain(forceRefresh = false) {
+        if (!panel || !panel.isConnected || mySessionId !== tooltipSessionId) return;
+        if (panel._revealAndPin) panel._revealAndPin();
+        if (!forceRefresh && aiState.status === 'done' && resultsMap.has('ai_explain')) {
+            activeId = 'ai_explain';
+            userPickedTab = true;
+            renderActiveStreamView();
+            return;
+        }
+        if (aiState.status === 'loading') {
+            activeId = 'ai_explain';
+            userPickedTab = true;
+            renderActiveStreamView();
+            return;
+        }
+
+        if (!capturedContext) {
+            capturedContext = extractSelectionContextSnippet(word, 160);
+        }
+        aiState = { status: 'loading', explanation: '', provider: '', model: '', cached: false, error: '', rateLimited: false };
+        resultsMap.set('ai_explain', {
+            id: 'ai_explain',
+            label: '✦ AI',
+            kind: 'ai_explain',
+            priority: -10,
+            cached: false,
+            fromTechDb: false,
+            data: aiState,
+        });
+        activeId = 'ai_explain';
+        userPickedTab = true;
+        renderActiveStreamView();
+
+        try {
+            const p = getPayload ? getPayload() : {};
+            chrome.runtime.sendMessage(
+                {
+                    type: 'ai_explain',
+                    payload: {
+                        text: word,
+                        context: capturedContext,
+                        targetLang: p.targetLang || configs.languageToTranslate || 'id',
+                        forceRefresh,
+                    },
+                },
+                (res) => {
+                    if (mySessionId !== tooltipSessionId || !panel.isConnected) return;
+                    if (chrome.runtime.lastError || !res || !res.ok) {
+                        const errMsg = (chrome.runtime.lastError && chrome.runtime.lastError.message) ||
+                            (res && res.error) || 'AI explanation failed.';
+                        aiState = {
+                            status: 'error',
+                            explanation: '',
+                            provider: (res && res.providerId) || 'AI',
+                            model: '',
+                            cached: false,
+                            error: errMsg,
+                            rateLimited: Boolean(res && res.rateLimited),
+                        };
+                    } else {
+                        aiState = {
+                            status: 'done',
+                            explanation: res.explanation || '',
+                            provider: res.provider || 'AI',
+                            model: res.model || '',
+                            cached: Boolean(res.cached),
+                            error: '',
+                            rateLimited: false,
+                        };
+                    }
+                    resultsMap.set('ai_explain', {
+                        id: 'ai_explain',
+                        label: '✦ AI',
+                        kind: 'ai_explain',
+                        priority: -10,
+                        cached: aiState.cached,
+                        fromTechDb: false,
+                        data: aiState,
+                    });
+                    renderActiveStreamView();
+                }
+            );
+        } catch (err) {
+            aiState = {
+                status: 'error',
+                explanation: '',
+                provider: 'AI',
+                model: '',
+                cached: false,
+                error: err && err.message ? err.message : 'AI request error',
+                rateLimited: false,
+            };
+            resultsMap.set('ai_explain', {
+                id: 'ai_explain',
+                label: '✦ AI',
+                kind: 'ai_explain',
+                priority: -10,
+                cached: false,
+                fromTechDb: false,
+                data: aiState,
+            });
+            renderActiveStreamView();
+        }
+    }
 
     function getOrderedResults() {
         const items = Array.from(resultsMap.values());
@@ -368,7 +528,11 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
 
         const titleWrap = document.createElement('span');
         if (active) {
-            if (active.kind === 'dictionary') {
+            if (active.kind === 'ai_explain') {
+                titleWrap.textContent = active.data && active.data.provider
+                    ? `✦ AI · ${active.data.provider}`
+                    : '✦ AI Explain';
+            } else if (active.kind === 'dictionary') {
                 titleWrap.textContent = (active.data && active.data.source) || active.label;
             } else {
                 const srcL = active.data && active.data.srcLang ? ` · ${active.data.srcLang}` : '';
@@ -392,10 +556,28 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
             actions.appendChild(badge);
         }
 
+        if (configs.aiExplainEnabled !== false) {
+            const aiBtn = document.createElement('button');
+            aiBtn.type = 'button';
+            aiBtn.className = 'selecton-panel-action-btn selecton-ai-btn' +
+                (active && active.kind === 'ai_explain' ? ' is-active' : '');
+            aiBtn.textContent = aiState.status === 'loading' ? '✦ …' : '✦ AI';
+            aiBtn.title = 'Explain in context with AI';
+            aiBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+            aiBtn.onmouseup = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                triggerAiExplain(false);
+            };
+            actions.appendChild(aiBtn);
+        }
+
         const copyPayload = active
-            ? (active.kind === 'dictionary'
-                ? (active.data?.idGloss || active.data?.meanings?.[0]?.definitions?.[0] || '')
-                : (active.data?.translation || ''))
+            ? (active.kind === 'ai_explain'
+                ? (active.data?.explanation || '')
+                : active.kind === 'dictionary'
+                    ? (active.data?.idGloss || active.data?.meanings?.[0]?.definitions?.[0] || '')
+                    : (active.data?.translation || ''))
             : '';
 
         if (copyPayload) {
@@ -481,6 +663,36 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
             container.textContent = isStreaming
                 ? (mode === 'dictionary' ? `${chrome.i18n.getMessage('searchingDefinitions') ?? 'Searching'}…` : `${chrome.i18n.getMessage('translating') ?? 'Translating'}…`)
                 : (mode === 'dictionary' ? noDefinitionLabel : noTranslationLabel);
+        } else if (active.kind === 'ai_explain') {
+            const ai = active.data || aiState;
+            if (ai.status === 'loading') {
+                const loading = document.createElement('div');
+                loading.className = 'selecton-ai-loading';
+                loading.textContent = 'Asking AI…';
+                container.appendChild(loading);
+            } else if (ai.status === 'error') {
+                const errEl = document.createElement('div');
+                errEl.className = 'selecton-ai-error';
+                errEl.textContent = ai.error || 'AI explanation failed.';
+                container.appendChild(errEl);
+
+                const retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.className = 'selecton-panel-action-btn selecton-ai-retry-btn';
+                retryBtn.textContent = '↻ Retry';
+                retryBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+                retryBtn.onmouseup = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    triggerAiExplain(true);
+                };
+                container.appendChild(retryBtn);
+            } else {
+                const body = document.createElement('div');
+                body.className = 'selecton-ai-body';
+                body.textContent = ai.explanation || '';
+                container.appendChild(body);
+            }
         } else if (active.kind === 'dictionary') {
             const dict = active.data;
             const headrow = document.createElement('div');
@@ -491,7 +703,11 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
             wordEl.textContent = dict.word || word;
             headrow.appendChild(wordEl);
 
-            const inlineGloss = (dict.idGloss && active.fromTechDb) ? dict.idGloss : findSecondaryTranslation();
+            const isClose = !dict.word || isCloseHeadwordMatch(word, dict.word);
+            const isExactAlias = dict.matchType === 'alias' || dict.matchType === 'alias_compact';
+            const inlineGloss = (dict.idGloss && active.fromTechDb && (isClose || isExactAlias))
+                ? dict.idGloss
+                : findSecondaryTranslation();
             if (inlineGloss) {
                 const inlineTrans = document.createElement('span');
                 inlineTrans.className = 'selecton-dict-inline-trans';
@@ -500,6 +716,12 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
             }
 
             container.appendChild(headrow);
+            if (dict.word && !isClose) {
+                const mismatchEl = document.createElement('div');
+                mismatchEl.className = 'selecton-dict-mismatch';
+                mismatchEl.textContent = `≈ matched for "${word}"`;
+                container.appendChild(mismatchEl);
+            }
             renderDictionarySection(container, dict, { compact: true });
         } else {
             const trText = active.data && active.data.translation ? active.data.translation : '';
@@ -580,6 +802,16 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
             if (mySessionId !== tooltipSessionId || port !== activePort || !msg) return;
             if (msg.type === 'meta' && Array.isArray(msg.order)) {
                 orderMeta = msg.order;
+                // Deduplicate hover-seeded 'translate' pill when multi-provider streaming returns 'translate_google'
+                const hasMultiGoogle = orderMeta.some((m) => m.id === 'translate_google');
+                if (hasMultiGoogle && resultsMap.has('translate') && !resultsMap.has('translate_google')) {
+                    const prev = resultsMap.get('translate');
+                    if (prev && prev.data && String(prev.data.provider || '').toLowerCase().includes('google')) {
+                        resultsMap.delete('translate');
+                        resultsMap.set('translate_google', { ...prev, id: 'translate_google', label: 'Google' });
+                        if (activeId === 'translate') activeId = 'translate_google';
+                    }
+                }
                 // Align any pre-seeded result priorities with canonical backend order
                 for (const m of orderMeta) {
                     if (resultsMap.has(m.id)) {
@@ -587,6 +819,9 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
                     }
                 }
             } else if (msg.type === 'result' && msg.id && msg.data) {
+                if (msg.id === 'translate_google' && resultsMap.has('translate')) {
+                    resultsMap.delete('translate');
+                }
                 resultsMap.set(msg.id, {
                     id: msg.id,
                     label: msg.label || msg.id,
@@ -644,8 +879,9 @@ function attachStreamingMultiSourceSupport(panel, triggerWrapper, config) {
 
     panel._seedInitialResult = seedInitialResult;
     panel._startFanout = startFanout;
+    panel._triggerAiExplain = triggerAiExplain;
 
-    return { seedInitialResult, startFanout, disconnectStream };
+    return { seedInitialResult, startFanout, triggerAiExplain, disconnectStream };
 }
 
 function buildTranslatePayload(word, sourceLang, targetLang, extra = {}) {
@@ -894,6 +1130,24 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         actions.appendChild(badge);
     }
 
+    if (configs.aiExplainEnabled !== false && liveTranslationPanel._triggerAiExplain) {
+        const aiBtn = document.createElement('button');
+        aiBtn.type = 'button';
+        aiBtn.className = 'selecton-panel-action-btn selecton-ai-btn';
+        aiBtn.textContent = '✦ AI';
+        aiBtn.title = 'Explain in context with AI';
+        aiBtn.onmousedown = (e) => { e.stopPropagation(); e.preventDefault(); };
+        aiBtn.onmouseup = (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            if (liveTranslationPanel._seedInitialResult) {
+                liveTranslationPanel._seedInitialResult(res);
+            }
+            liveTranslationPanel._triggerAiExplain(false);
+        };
+        actions.appendChild(aiBtn);
+    }
+
     if (copyPayload) {
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
@@ -952,6 +1206,12 @@ function renderTranslationCard(res, word, liveTranslationPanel, translateButton,
         }
 
         container.appendChild(headrow);
+        if (res.dictionary.word && !isCloseHeadwordMatch(word, res.dictionary.word)) {
+            const mismatchEl = document.createElement('div');
+            mismatchEl.className = 'selecton-dict-mismatch';
+            mismatchEl.textContent = `≈ matched for "${word}"`;
+            container.appendChild(mismatchEl);
+        }
         renderDictionarySection(container, res.dictionary, { compact: true });
     } else {
         if (translated) {

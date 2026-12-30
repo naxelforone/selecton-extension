@@ -886,3 +886,54 @@
   margin-right: auto !important;
   color: #e06c75 !important;
 }
+
+.selecton-dict-mismatch {
+  margin: -2px 0 4px !important;
+  font-size: 10.5px !important;
+  font-weight: 400 !important;
+  font-style: italic !important;
+  color: var(--selecton-info-panel-color) !important;
+  opacity: 0.85 !important;
+}
+
+.selecton-ai-btn {
+  color: var(--selecton-secondary-color) !important;
+  font-weight: 600 !important;
+  opacity: 0.92 !important;
+}
+
+.selecton-ai-btn:hover,
+.selecton-ai-btn.is-active {
+  opacity: 1 !important;
+  background: var(--selecton-accent-soft, rgba(123, 179, 255, 0.16)) !important;
+}
+
+.selecton-ai-loading {
+  font-size: 11.5px !important;
+  color: var(--selecton-info-panel-color) !important;
+  padding: 2px 0 !important;
+  animation: selecton-pulse 1s ease-in-out infinite !important;
+}
+
+.selecton-ai-body {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  color: var(--selection-button-foreground) !important;
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+}
+
+.selecton-ai-error {
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
+  color: #e06c75 !important;
+  margin-bottom: 5px !important;
+  word-break: break-word !important;
+}
+
+.selecton-ai-retry-btn {
+  border: 1px solid var(--selecton-divider-color, rgba(128, 128, 128, 0.35)) !important;
+  padding: 2px 7px !important;
+  border-radius: 4px !important;
+}

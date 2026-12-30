@@ -1047,6 +1047,7 @@ function refreshCacheStatsUI() {
 document.addEventListener('DOMContentLoaded', () => {
     refreshCacheStatsUI();
     initDictionaryProvidersManager();
+    initTranslationProvidersManager();
     initTechDictionaryManager();
 
     const clearBtn = document.getElementById('clearTranslationCacheBtn');
@@ -1055,6 +1056,39 @@ document.addEventListener('DOMContentLoaded', () => {
             chrome.runtime.sendMessage({ type: 'cache_clear' }, () => {
                 refreshCacheStatsUI();
             });
+        });
+    }
+
+    const testAiExplainBtn = document.getElementById('testAiExplainBtn');
+    const testAiExplainStatus = document.getElementById('testAiExplainStatus');
+    if (testAiExplainBtn && testAiExplainStatus) {
+        testAiExplainBtn.addEventListener('click', () => {
+            testAiExplainStatus.style.color = 'grey';
+            testAiExplainStatus.textContent = 'Testing AI Explain...';
+            chrome.runtime.sendMessage(
+                {
+                    type: 'test_ai_explain',
+                    payload: {
+                        aiExplainProvider: document.getElementById('aiExplainProvider')?.value || 'auto',
+                        aiExplainLanguage: document.getElementById('aiExplainLanguage')?.value || 'id',
+                        aiExplainGroqKey: document.getElementById('aiExplainGroqKey')?.value || '',
+                        aiExplainGeminiKey: document.getElementById('aiExplainGeminiKey')?.value || '',
+                        aiExplainOpenRouterKey: document.getElementById('aiExplainOpenRouterKey')?.value || '',
+                        aiExplainModel: document.getElementById('aiExplainModel')?.value || '',
+                        localAiEndpoint: document.getElementById('localAiEndpoint')?.value || 'http://127.0.0.1:11434',
+                        localAiModel: document.getElementById('localAiModel')?.value || 'qwen2.5:1.5b',
+                    },
+                },
+                (res) => {
+                    if (chrome.runtime.lastError || !res) {
+                        testAiExplainStatus.style.color = '#d9534f';
+                        testAiExplainStatus.textContent = 'AI Explain test failed.';
+                        return;
+                    }
+                    testAiExplainStatus.style.color = res.ok ? '#2e8b57' : '#d9534f';
+                    testAiExplainStatus.textContent = res.message || (res.ok ? 'OK' : 'Failed');
+                }
+            );
         });
     }
 
@@ -1147,6 +1181,189 @@ function mergeWithDefaultDictProviders(rawList) {
         if (!seen.has(def.id)) out.push({ ...def });
     }
     return out.map((p) => (builtins.has(p.id) ? { ...p, type: 'builtin' } : p));
+}
+
+function initTranslationProvidersManager() {
+    const section = document.getElementById('translationSection');
+    const container = document.getElementById('translationProvidersContainer');
+    if (!container) return;
+
+    const defaults = [
+        { id: 'google', name: 'Google Translate', enabled: true },
+        { id: 'mymemory', name: 'MyMemory (Free)', enabled: false, email: '' },
+        { id: 'deepl_free', name: 'DeepL API Free', enabled: false, apiKey: '' },
+        { id: 'libretranslate', name: 'LibreTranslate', enabled: false, endpoint: 'http://127.0.0.1:5000/translate', apiKey: '' },
+    ];
+
+    let providers = defaults.map((p) => ({ ...p }));
+
+    function mergeList(rawList) {
+        const byId = new Map();
+        const order = [];
+        if (Array.isArray(rawList)) {
+            for (const item of rawList) {
+                if (!item || !item.id) continue;
+                const def = defaults.find((d) => d.id === item.id);
+                if (!def || byId.has(item.id)) continue;
+                byId.set(item.id, { ...def, ...item });
+                order.push(item.id);
+            }
+        }
+        for (const def of defaults) {
+            if (!byId.has(def.id)) {
+                byId.set(def.id, { ...def });
+                order.push(def.id);
+            }
+        }
+        return order.map((id) => byId.get(id));
+    }
+
+    function refreshSectionHeight() {
+        if (section && section.style.maxHeight && section.style.maxHeight !== '0px') {
+            section.style.maxHeight = `${section.scrollHeight + 48}px`;
+        }
+    }
+
+    function saveProviders() {
+        if (userConfigs) userConfigs.translationProviders = providers;
+        chrome.storage.local.set({ translationProviders: providers });
+    }
+
+    function render() {
+        container.innerHTML = '';
+        providers.forEach((p, idx) => {
+            const row = document.createElement('div');
+            row.className = 'dict-provider-row';
+            row.style.flexWrap = 'wrap';
+
+            const rank = document.createElement('span');
+            rank.className = 'dict-provider-rank';
+            rank.textContent = String(idx + 1);
+            row.appendChild(rank);
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = Boolean(p.enabled);
+            cb.addEventListener('change', () => {
+                p.enabled = cb.checked;
+                saveProviders();
+                render();
+            });
+            row.appendChild(cb);
+
+            const info = document.createElement('div');
+            info.className = 'dict-provider-info';
+            const title = document.createElement('div');
+            title.className = 'dict-provider-name';
+            title.textContent = p.name;
+            info.appendChild(title);
+
+            if (p.id === 'mymemory') {
+                const sub = document.createElement('div');
+                sub.className = 'dict-provider-meta';
+                sub.textContent = 'Keyless (5k/day, or 50k/day with optional email)';
+                info.appendChild(sub);
+            } else if (p.id === 'deepl_free') {
+                const sub = document.createElement('div');
+                sub.className = 'dict-provider-meta';
+                sub.textContent = '500k chars/mo free tier (requires API key)';
+                info.appendChild(sub);
+            } else if (p.id === 'libretranslate') {
+                const sub = document.createElement('div');
+                sub.className = 'dict-provider-meta';
+                sub.textContent = 'Self-hosted / custom instance URL';
+                info.appendChild(sub);
+            }
+            row.appendChild(info);
+
+            const ctrls = document.createElement('div');
+            ctrls.className = 'dict-provider-actions';
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.textContent = '↑';
+            upBtn.disabled = idx === 0;
+            upBtn.title = 'Move up';
+            upBtn.addEventListener('click', () => {
+                const tmp = providers[idx - 1];
+                providers[idx - 1] = providers[idx];
+                providers[idx] = tmp;
+                saveProviders();
+                render();
+            });
+            ctrls.appendChild(upBtn);
+
+            const dnBtn = document.createElement('button');
+            dnBtn.type = 'button';
+            dnBtn.textContent = '↓';
+            dnBtn.disabled = idx === providers.length - 1;
+            dnBtn.title = 'Move down';
+            dnBtn.addEventListener('click', () => {
+                const tmp = providers[idx + 1];
+                providers[idx + 1] = providers[idx];
+                providers[idx] = tmp;
+                saveProviders();
+                render();
+            });
+            ctrls.appendChild(dnBtn);
+            row.appendChild(ctrls);
+
+            // Optional inline config inputs only when provider is enabled
+            if (p.enabled && p.id === 'mymemory') {
+                const emailIn = document.createElement('input');
+                emailIn.type = 'email';
+                emailIn.placeholder = 'Optional email for 50,000 chars/day quota';
+                emailIn.value = p.email || '';
+                emailIn.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;font-size:11px;';
+                emailIn.addEventListener('input', () => {
+                    p.email = emailIn.value.trim();
+                    saveProviders();
+                });
+                row.appendChild(emailIn);
+            } else if (p.enabled && p.id === 'deepl_free') {
+                const keyIn = document.createElement('input');
+                keyIn.type = 'password';
+                keyIn.placeholder = 'DeepL Free API key (ends with :fx)';
+                keyIn.value = p.apiKey || '';
+                keyIn.autocomplete = 'off';
+                keyIn.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;font-size:11px;';
+                keyIn.addEventListener('input', () => {
+                    p.apiKey = keyIn.value.trim();
+                    saveProviders();
+                });
+                row.appendChild(keyIn);
+            } else if (p.enabled && p.id === 'libretranslate') {
+                const epIn = document.createElement('input');
+                epIn.type = 'text';
+                epIn.placeholder = 'http://127.0.0.1:5000/translate';
+                epIn.value = p.endpoint || 'http://127.0.0.1:5000/translate';
+                epIn.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;font-size:11px;';
+                epIn.addEventListener('input', () => {
+                    p.endpoint = epIn.value.trim();
+                    saveProviders();
+                });
+                row.appendChild(epIn);
+                const keyIn = document.createElement('input');
+                keyIn.type = 'password';
+                keyIn.placeholder = 'Optional LibreTranslate API key';
+                keyIn.value = p.apiKey || '';
+                keyIn.autocomplete = 'off';
+                keyIn.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;font-size:11px;';
+                keyIn.addEventListener('input', () => {
+                    p.apiKey = keyIn.value.trim();
+                    saveProviders();
+                });
+                row.appendChild(keyIn);
+            }
+
+            container.appendChild(row);
+        });
+        refreshSectionHeight();
+    }
+
+    chrome.storage.local.get(['translationProviders'], (res) => {
+        providers = mergeList(res && res.translationProviders);
+        render();
+    });
 }
 
 function initDictionaryProvidersManager() {

@@ -10,11 +10,12 @@
   },
   {
     "term": "neural network",
-    "aliases": ["nn", "deep learning"],
+    "aliases": ["nn"],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "jaringan saraf tiruan",
     "definition": "A machine learning model of interconnected weighted layers trained on data to approximate complex functions.",
+    "synonyms": ["deep learning"],
     "example": "Deep neural networks excel at translation, vision, and speech."
   },
   {
@@ -46,11 +47,12 @@
   },
   {
     "term": "token",
-    "aliases": ["tokens", "tokenizer"],
+    "aliases": ["tokens"],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "token teks",
     "definition": "A subword unit (word, fragment, or punctuation) that an LLM uses as its basic numerical input/output symbol.",
+    "synonyms": ["tokenizer"],
     "example": "English text averages roughly 4 characters per token."
   },
   {
@@ -73,20 +75,22 @@
   },
   {
     "term": "quantization",
-    "aliases": ["quantized", "int4", "int8"],
+    "aliases": ["quantized"],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "kuantisasi model",
     "definition": "Compressing model weights from high precision (FP16/FP32) to lower bit widths (INT8/INT4) for faster inference and smaller memory footprint.",
+    "synonyms": ["int4", "int8"],
     "example": "A 4-bit quantized 1.5B model fits easily in under 1.2 GB of RAM."
   },
   {
     "term": "fine-tuning",
-    "aliases": ["finetuning", "lora"],
+    "aliases": ["finetuning"],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "penyetelan lanjutan",
     "definition": "Further training a pre-trained model on a smaller domain-specific dataset to specialize its style or accuracy.",
+    "synonyms": ["lora"],
     "example": "LoRA performs memory-efficient fine-tuning with tiny adapter matrices."
   },
   {
@@ -145,29 +149,32 @@
   },
   {
     "term": "throughput",
-    "aliases": ["tps"],
+    "aliases": [],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "kapasitas pemrosesan",
     "definition": "The volume of work, requests, or tokens completed per unit of time (distinct from per-request latency).",
+    "synonyms": ["tps"],
     "example": "Batching boosts GPU throughput at the cost of slightly higher latency."
   },
   {
     "term": "edge computing",
-    "aliases": ["on-device ai"],
+    "aliases": [],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "komputasi tepi",
     "definition": "Running computation close to the user or device instead of central cloud data centers to lower latency and enhance privacy.",
+    "synonyms": ["on-device ai"],
     "example": "Running WASM conversions inside Brave is a form of edge computing."
   },
   {
     "term": "serverless",
-    "aliases": ["faas"],
+    "aliases": [],
     "category": "Tech & AI",
     "pos": "adjective",
     "id": "tanpa kelola server",
     "definition": "A cloud execution model where functions run on demand and scale automatically without managing persistent server instances.",
+    "synonyms": ["faas"],
     "example": "Cloudflare Workers run serverless JS/WASM at global edge nodes."
   },
   {
@@ -181,11 +188,12 @@
   },
   {
     "term": "container",
-    "aliases": ["docker", "oci"],
+    "aliases": [],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "kontainer aplikasi",
     "definition": "A lightweight isolated runtime unit bundling an app and its dependencies while sharing the host OS kernel (via namespaces and cgroups).",
+    "synonyms": ["docker", "oci"],
     "example": "Docker builds reproducible containers faster and lighter than full VMs."
   },
   {
@@ -208,11 +216,12 @@
   },
   {
     "term": "Git",
-    "aliases": ["version control", "vcs"],
+    "aliases": [],
     "category": "Tech & AI",
     "pos": "noun",
     "id": "sistem kontrol versi",
     "definition": "A distributed version control system tracking snapshots of source code, branches, and history using content-addressed hashes.",
+    "synonyms": ["version control", "vcs"],
     "example": "Branching in Git lets you test Brave optimizations safely."
   }
 ]

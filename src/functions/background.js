@@ -33,6 +33,20 @@ import {
   parseCustomProviderResponse,
   buildCustomProviderRequest,
 } from '../background/dict-providers.js';
+import {
+  DEFAULT_TRANSLATION_PROVIDERS,
+  isCloseHeadwordMatch,
+  resolveTranslationProviders,
+  getTranslationProviderLabel,
+  translateViaDeepLFree,
+  translateViaLibreTranslate,
+} from '../background/translate-providers.js';
+import {
+  hashContextSnippet,
+  resolveAiExplainLanguage,
+  resolveAiExplainProvider,
+  runAiExplain,
+} from '../background/ai-explain.js';
 
 // Warm up WASM and SQLite dictionary lazily on startup (non-blocking)
 initWasm().catch((e) => console.warn('SelectON WASM init warning:', e));
@@ -48,6 +62,7 @@ function isEligibleTechQuery(text) {
 // In-flight deduplication map: cacheKey -> Promise
 const inFlightTranslations = new Map();
 const inFlightDictionary = new Map();
+const inFlightAiExplain = new Map();
 
 function recordProviderMiss(providerId, normKey) {
   if (providerId === 'tech_sqlite') return;
@@ -218,6 +233,25 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       testLocalAiConnection(request.payload || {})
         .then((res) => sendResponse(res))
         .catch((err) => sendResponse({ ok: false, message: err.message }));
+      return true;
+    }
+
+    case 'ai_explain': {
+      handleAiExplain(request.payload || {})
+        .then((res) => sendResponse(res))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err && err.message ? err.message : 'AI explanation failed',
+          })
+        );
+      return true;
+    }
+
+    case 'test_ai_explain': {
+      handleTestAiExplain(request.payload || {})
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, message: err && err.message ? err.message : 'Test failed' }));
       return true;
     }
 
@@ -416,13 +450,163 @@ async function translateViaGtx(text, sourceLang, targetLang, timeoutMs = 3000, s
   }
 }
 
-async function translateViaMyMemory(text, sourceLang, targetLang, timeoutMs = 3800, signal = null) {
+async function getStoredTranslationProviders() {
+  try {
+    const data = await new Promise((resolve) => {
+      chrome.storage.local.get(['translationProviders'], (res) => resolve(res || {}));
+    });
+    if (Array.isArray(data.translationProviders) && data.translationProviders.length > 0) {
+      return resolveTranslationProviders(data.translationProviders);
+    }
+  } catch (_) {}
+  return resolveTranslationProviders(DEFAULT_TRANSLATION_PROVIDERS);
+}
+
+async function getStoredAiConfig() {
+  try {
+    return await new Promise((resolve) => {
+      chrome.storage.local.get(
+        [
+          'aiExplainProvider',
+          'aiExplainLanguage',
+          'aiExplainIncludeContext',
+          'aiExplainGroqKey',
+          'aiExplainGeminiKey',
+          'aiExplainOpenRouterKey',
+          'aiExplainModel',
+          'localAiEndpoint',
+          'localAiModel',
+          'translationCacheEnabled',
+          'translationCacheMaxEntries',
+        ],
+        (res) => resolve(res || {})
+      );
+    });
+  } catch (_) {
+    return {};
+  }
+}
+
+async function handleAiExplain(payload = {}) {
+  const text = String(payload.text || '').trim();
+  if (!text) return { ok: false, error: 'Empty text' };
+
+  const stored = await getStoredAiConfig();
+  const cfg = {
+    aiExplainProvider: stored.aiExplainProvider || 'auto',
+    aiExplainLanguage: stored.aiExplainLanguage || 'id',
+    aiExplainIncludeContext: stored.aiExplainIncludeContext !== false,
+    aiExplainGroqKey: stored.aiExplainGroqKey || '',
+    aiExplainGeminiKey: stored.aiExplainGeminiKey || '',
+    aiExplainOpenRouterKey: stored.aiExplainOpenRouterKey || '',
+    aiExplainModel: stored.aiExplainModel || '',
+    localAiEndpoint: stored.localAiEndpoint || 'http://127.0.0.1:11434',
+    localAiModel: stored.localAiModel || 'qwen2.5:1.5b',
+  };
+
+  const targetLang = cleanTargetLang(payload.targetLang || 'id');
+  const language = resolveAiExplainLanguage(cfg.aiExplainLanguage, targetLang);
+  const providerId = resolveAiExplainProvider(cfg);
+  const context = cfg.aiExplainIncludeContext ? String(payload.context || '').trim().slice(0, 180) : '';
+  const ctxHash = hashContextSnippet(context);
+  const cacheEnabled = stored.translationCacheEnabled !== false && payload.cacheEnabled !== false;
+  const maxEntries = Number(stored.translationCacheMaxEntries || payload.cacheMaxEntries) || 2000;
+  const forceRefresh = Boolean(payload.forceRefresh);
+  const cacheLangKey = `${providerId}:${language}${ctxHash ? `:${ctxHash}` : ''}`;
+
+  if (cacheEnabled && !forceRefresh) {
+    try {
+      const hit = await wasmCacheGet('ai_explain', text, cacheLangKey, false);
+      if (hit && hit.hit && hit.entry && hit.entry.explanation) {
+        return {
+          ok: true,
+          explanation: hit.entry.explanation,
+          provider: hit.entry.provider || providerId,
+          providerId,
+          model: hit.entry.model || '',
+          language,
+          cached: true,
+        };
+      }
+    } catch (_) {}
+  }
+
+  const dedupeKey = `ai|${cacheLangKey}|${text.toLowerCase()}`;
+  if (inFlightAiExplain.has(dedupeKey)) {
+    return inFlightAiExplain.get(dedupeKey);
+  }
+
+  const promise = (async () => {
+    try {
+      const res = await runAiExplain({ text, context, targetLang, cfg });
+      if (res && res.ok && cacheEnabled && res.explanation) {
+        wasmCachePut(
+          'ai_explain',
+          text,
+          cacheLangKey,
+          {
+            translation: null,
+            explanation: res.explanation,
+            srcLang: language,
+            dictionary: null,
+            provider: res.provider,
+            model: res.model,
+          },
+          maxEntries
+        ).catch(() => {});
+      }
+      return res;
+    } finally {
+      inFlightAiExplain.delete(dedupeKey);
+    }
+  })();
+
+  inFlightAiExplain.set(dedupeKey, promise);
+  return promise;
+}
+
+async function handleTestAiExplain(payload = {}) {
+  const stored = await getStoredAiConfig();
+  const cfg = {
+    aiExplainProvider: payload.aiExplainProvider || stored.aiExplainProvider || 'auto',
+    aiExplainLanguage: payload.aiExplainLanguage || stored.aiExplainLanguage || 'id',
+    aiExplainIncludeContext: false,
+    aiExplainGroqKey: payload.aiExplainGroqKey !== undefined ? payload.aiExplainGroqKey : (stored.aiExplainGroqKey || ''),
+    aiExplainGeminiKey: payload.aiExplainGeminiKey !== undefined ? payload.aiExplainGeminiKey : (stored.aiExplainGeminiKey || ''),
+    aiExplainOpenRouterKey: payload.aiExplainOpenRouterKey !== undefined ? payload.aiExplainOpenRouterKey : (stored.aiExplainOpenRouterKey || ''),
+    aiExplainModel: payload.aiExplainModel !== undefined ? payload.aiExplainModel : (stored.aiExplainModel || ''),
+    localAiEndpoint: payload.localAiEndpoint || stored.localAiEndpoint || 'http://127.0.0.1:11434',
+    localAiModel: payload.localAiModel || stored.localAiModel || 'qwen2.5:1.5b',
+  };
+  const started = Date.now();
+  const res = await runAiExplain({
+    text: 'cipher',
+    context: 'TLS 1.3 negotiates modern AEAD ciphers.',
+    targetLang: 'id',
+    cfg,
+  });
+  const ms = Date.now() - started;
+  if (res && res.ok) {
+    return {
+      ok: true,
+      message: `${res.provider} (${res.model}) responded in ${ms} ms!`,
+      sample: res.explanation.slice(0, 120),
+    };
+  }
+  return {
+    ok: false,
+    message: res && res.error ? res.error : 'AI Explain test failed',
+  };
+}
+
+async function translateViaMyMemory(text, sourceLang, targetLang, timeoutMs = 3800, signal = null, email = '') {
   const sl = sourceLang === 'auto' ? 'en' : normalizeLang(sourceLang);
   const tl = cleanTargetLang(targetLang);
   if (sl === normalizeLang(tl)) throw new Error('Same source and target');
+  const deParam = email && String(email).includes('@') ? `&de=${encodeURIComponent(String(email).trim())}` : '';
   const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
     text
-  )}&langpair=${encodeURIComponent(`${sl}|${tl}`)}`;
+  )}&langpair=${encodeURIComponent(`${sl}|${tl}`)}${deParam}`;
   const json = await fetchJsonWithTimeout(url, {}, timeoutMs, signal);
   const translated = json && json.responseData && json.responseData.translatedText;
   if (!translated || json.responseStatus === 429) {
@@ -435,7 +619,7 @@ async function translateViaMyMemory(text, sourceLang, targetLang, timeoutMs = 38
   };
 }
 
-async function translateOnlineChain(text, sourceLang, targetLang, signal = null) {
+async function translateViaGoogleChain(text, sourceLang, targetLang, signal = null) {
   let result = null;
   // Primary: clients5 (fast & reliable)
   try {
@@ -444,23 +628,13 @@ async function translateOnlineChain(text, sourceLang, targetLang, signal = null)
 
   if (signal && signal.aborted) throw new Error('Aborted');
 
-  // Fallback 1: gtx (circuit-broken on 429)
+  // Fallback: gtx (circuit-broken on 429)
   if (!result) {
-    try {
-      result = await translateViaGtx(text, sourceLang, targetLang, 2400, signal);
-    } catch (_) {}
-  }
-
-  if (signal && signal.aborted) throw new Error('Aborted');
-
-  // Fallback 2: MyMemory
-  if (!result) {
-    result = await translateViaMyMemory(text, sourceLang, targetLang, 3200, signal);
+    result = await translateViaGtx(text, sourceLang, targetLang, 2400, signal);
   }
 
   // Auto id <-> en reverse translation:
   // Only switch to id->en if Google explicitly detected Indonesian, OR the reversed result is genuinely different from input.
-  // This prevents English acronyms like "SaaS" from being falsely labeled "Google Translate (id→en) · id".
   const tlBase = normalizeLang(targetLang);
   const srcBase = normalizeLang(result && result.srcLang);
   const sameAsInput =
@@ -487,6 +661,63 @@ async function translateOnlineChain(text, sourceLang, targetLang, signal = null)
   }
 
   return result;
+}
+
+async function runSingleTranslationProvider(provider, text, sourceLang, targetLang, signal = null) {
+  if (!provider || !provider.id) throw new Error('Invalid translation provider');
+  switch (provider.id) {
+    case 'google':
+      return translateViaGoogleChain(text, sourceLang, targetLang, signal);
+    case 'mymemory':
+      return translateViaMyMemory(text, sourceLang, targetLang, 3600, signal, provider.email || '');
+    case 'deepl_free':
+      return translateViaDeepLFree(
+        text,
+        sourceLang,
+        targetLang,
+        provider.apiKey || '',
+        fetchJsonWithTimeout,
+        3600,
+        signal
+      );
+    case 'libretranslate':
+      return translateViaLibreTranslate(
+        text,
+        sourceLang,
+        targetLang,
+        provider.endpoint || 'http://127.0.0.1:5000/translate',
+        provider.apiKey || '',
+        fetchJsonWithTimeout,
+        4000,
+        signal
+      );
+    default:
+      throw new Error(`Unsupported translation provider: ${provider.id}`);
+  }
+}
+
+async function translateOnlineChain(text, sourceLang, targetLang, signal = null, enabledProviders = null) {
+  const providers = Array.isArray(enabledProviders) && enabledProviders.length > 0
+    ? enabledProviders
+    : await getStoredTranslationProviders();
+
+  let lastErr = null;
+  for (const p of providers) {
+    if (signal && signal.aborted) throw new Error('Aborted');
+    try {
+      const res = await runSingleTranslationProvider(p, text, sourceLang, targetLang, signal);
+      if (res && res.translation) return res;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  // Silent last-resort fallback to MyMemory if it wasn't already tried
+  if (!providers.some((p) => p.id === 'mymemory') && !(signal && signal.aborted)) {
+    return translateViaMyMemory(text, sourceLang, targetLang, 3200, signal);
+  }
+
+  throw lastErr || new Error('All translation providers failed');
 }
 
 // =======================
@@ -976,14 +1207,26 @@ async function lookupDictionaryByPriority(text, opts = {}) {
   const ctx = { text, cleanTerm, normTerm, wordCount, langBase, maxChars, isLikelyIndonesian, cacheEnabled, maxEntries, providerStates, queryKeys };
 
   // Fast path: check #1 tech_sqlite synchronously before any network calls (0–2ms!)
+  // Hold indirect alias_stem mismatches as fallback so exact online headwords can win.
   let remaining = ordered;
+  let deferredTechHit = null;
   if (ordered[0].id === 'tech_sqlite') {
     const localHit = await runSingleDictionaryProvider(ordered[0], ctx, null, { allowNetwork: false });
-    if (localHit) return localHit;
+    if (localHit && localHit.dictionary) {
+      const d = localHit.dictionary;
+      const isLooseAliasStem =
+        d.matchType === 'alias_stem' &&
+        !d.isUser &&
+        !isCloseHeadwordMatch(text, d.word);
+      if (!isLooseAliasStem) {
+        return localHit;
+      }
+      deferredTechHit = localHit;
+    }
     remaining = ordered.slice(1);
   }
 
-  if (remaining.length === 0) return null;
+  if (remaining.length === 0) return deferredTechHit;
 
   // Local-only mode (used by speculative prefetch): check SQLite & per-provider WASM LRU cache only
   if (localOnly || !isOnline) {
@@ -991,19 +1234,19 @@ async function lookupDictionaryByPriority(text, opts = {}) {
       const hit = await runSingleDictionaryProvider(p, ctx, null, { allowNetwork: false });
       if (hit) return hit;
     }
-    return null;
+    return deferredTechHit;
   }
 
   // Filter out providers ineligible by word count or known recent WASM miss cache
   const eligibleOnline = remaining.filter((p) => {
     if (p.id === 'tech_sqlite') return true;
     if (p.id === 'oxford' && wordCount > 3) return false;
-    if ((p.id === 'kbbi' || p.id === 'free_dict' || p.id === 'wiktionary') && wordCount > 2) return false;
+    if ((providerIdIsShortDict(p.id)) && wordCount > 2) return false;
     const st = providerStates[p.id];
     return !(st && st.missed);
   });
 
-  if (eligibleOnline.length === 0) return null;
+  if (eligibleOnline.length === 0) return deferredTechHit;
 
   // Check if the highest-priority remaining provider already has a cached hit before firing parallel requests
   const topState = providerStates[eligibleOnline[0].id];
@@ -1035,7 +1278,11 @@ async function lookupDictionaryByPriority(text, opts = {}) {
     if (restRace && restRace.result) return restRace.result;
   }
 
-  return null;
+  return deferredTechHit;
+}
+
+function providerIdIsShortDict(id) {
+  return id === 'kbbi' || id === 'free_dict' || id === 'wiktionary';
 }
 
 async function detectLikelyIndonesian(text, payload = {}) {
@@ -1150,7 +1397,8 @@ async function handleTranslateFastCore(payload) {
     payload.dictionaryLookupForSingleWord !== false && wordsCount <= maxDictWords;
   const cacheEnabled = payload.translationCacheEnabled !== false;
   const maxEntries = Number(payload.translationCacheMaxEntries) || 2000;
-  const localAiEnabled = payload.localAiEnabled !== false;
+  // Local AI is strictly opt-in (disabled by default — user has no local LLM)
+  const localAiEnabled = payload.localAiEnabled === true && (payload.localAiProvider || 'off') !== 'off';
   const fallbackMs = Math.max(400, Number(payload.localAiFallbackTimeoutMs) || 1200);
 
   if (!text) return { ok: false, error: 'Empty text' };
@@ -1181,9 +1429,18 @@ async function handleTranslateFastCore(payload) {
       }).catch(() => null);
       if (localDictHit && localDictHit.dictionary) {
         const dict = localDictHit.dictionary;
+        const canUseIdGloss =
+          localDictHit.fromTechDb &&
+          targetBase === 'id' &&
+          dict.idGloss &&
+          (isCloseHeadwordMatch(text, dict.word) ||
+            dict.matchType === 'exact' ||
+            dict.matchType === 'alias' ||
+            dict.matchType === 'compact' ||
+            dict.matchType === 'stem');
         let cachedTr = '';
         let cachedSrc = preflightIndonesian ? 'id' : 'en';
-        if (localDictHit.fromTechDb && targetBase === 'id' && dict.idGloss) {
+        if (canUseIdGloss) {
           cachedTr = dict.idGloss;
         } else if (preflight && preflight.cachedTranslation && preflight.cachedTranslation.translation) {
           if (!isSameNormalizedText(preflight.cachedTranslation.translation, text)) {
@@ -1235,17 +1492,31 @@ async function handleTranslateFastCore(payload) {
       if (ordered[0] && ordered[0].id === 'tech_sqlite') {
         const localHit = await lookupTechTerm(text, preflight ? preflight.queryKeys : null).catch(() => null);
         if (localHit) {
-          return {
-            ok: true,
-            displayMode: 'dictionary_first',
-            translation: targetBase === 'id' && localHit.idGloss ? localHit.idGloss : '',
-            srcLang: 'en',
-            dictionary: localHit,
-            provider: localHit.source || 'Tech DB',
-            cached: false,
-            fuzzy: false,
-            fromTechDb: true,
-          };
+          const isLooseAliasStem =
+            localHit.matchType === 'alias_stem' &&
+            !localHit.isUser &&
+            !isCloseHeadwordMatch(text, localHit.word);
+          if (!isLooseAliasStem) {
+            const canUseIdGloss =
+              targetBase === 'id' &&
+              localHit.idGloss &&
+              (isCloseHeadwordMatch(text, localHit.word) ||
+                localHit.matchType === 'exact' ||
+                localHit.matchType === 'alias' ||
+                localHit.matchType === 'compact' ||
+                localHit.matchType === 'stem');
+            return {
+              ok: true,
+              displayMode: 'dictionary_first',
+              translation: canUseIdGloss ? localHit.idGloss : '',
+              srcLang: 'en',
+              dictionary: localHit,
+              provider: localHit.source || 'Tech DB',
+              cached: false,
+              fuzzy: false,
+              fromTechDb: true,
+            };
+          }
         }
       }
     }
@@ -1278,8 +1549,17 @@ async function handleTranslateFastCore(payload) {
 
     if (dictHit && dictHit.dictionary) {
       const dict = dictHit.dictionary;
+      const canUseIdGloss =
+        dictHit.fromTechDb &&
+        targetBase === 'id' &&
+        dict.idGloss &&
+        (isCloseHeadwordMatch(text, dict.word) ||
+          dict.matchType === 'exact' ||
+          dict.matchType === 'alias' ||
+          dict.matchType === 'compact' ||
+          dict.matchType === 'stem');
 
-      if (dictHit.fromTechDb && targetBase === 'id' && dict.idGloss) {
+      if (canUseIdGloss) {
         trAbort.abort();
         return {
           ok: true,
@@ -1696,7 +1976,9 @@ chrome.runtime.onConnect.addListener((port) => {
     const cacheEnabled = payload.translationCacheEnabled !== false && payload.cacheEnabled !== false;
     const maxEntries = Number(payload.translationCacheMaxEntries || payload.cacheMaxEntries) || 2000;
     const techDictionaryEnabled = payload.techDictionaryEnabled !== false;
-    const localAiEnabled = payload.localAiEnabled !== false;
+    const localAiEnabled = payload.localAiEnabled === true && (payload.localAiProvider || 'off') !== 'off';
+    const enabledTrProviders = await getStoredTranslationProviders();
+    const useMultiTrProviders = enabledTrProviders.length > 1;
     const wordsCount = text.split(/\s+/).filter(Boolean).length;
     const maxDictWords = Math.max(1, Number(payload.dictionaryWordsAmount) || 1);
     const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
@@ -1764,94 +2046,192 @@ chrome.runtime.onConnect.addListener((port) => {
       });
 
       // Also fetch Translate in parallel so users can compare or see inline translation
-      tasks.push({
-        id: 'translate',
-        label: 'Translate',
-        priority: 900,
-        kind: 'translation',
-        run: async () => {
-          if (cachedTranslation && cachedTranslation.translation) {
-            return {
-              cached: true,
-              fromTechDb: false,
-              data: {
-                translation: cachedTranslation.translation,
-                srcLang: cachedTranslation.srcLang || '',
-                provider: cachedTranslation.provider || 'Google Translate',
-              },
-            };
-          }
-          if (!isOnline) {
-            if (localAiEnabled) {
-              const ai = await translateViaLocalAi(text, sourceLang, targetLang, payload).catch(() => null);
-              if (ai && ai.translation) return { cached: false, fromTechDb: false, data: ai };
+      if (useMultiTrProviders) {
+        enabledTrProviders.forEach((trProv, idx) => {
+          const taskId = `translate_${trProv.id}`;
+          const cacheLangKey = `${trProv.id}:${targetLang}`;
+          tasks.push({
+            id: taskId,
+            label: getTranslationProviderLabel(trProv),
+            priority: 900 + idx,
+            kind: 'translation',
+            run: async () => {
+              if (cacheEnabled) {
+                try {
+                  const hit = await wasmCacheGet('tr_prov', text, cacheLangKey, false);
+                  if (hit && hit.hit && hit.entry && hit.entry.translation) {
+                    return {
+                      cached: true,
+                      fromTechDb: false,
+                      data: {
+                        translation: hit.entry.translation,
+                        srcLang: hit.entry.srcLang || '',
+                        provider: hit.entry.provider || trProv.name,
+                      },
+                    };
+                  }
+                } catch (_) {}
+              }
+              if (!isOnline) return null;
+              const tr = await runSingleTranslationProvider(trProv, text, sourceLang, targetLang, signal).catch(() => null);
+              if (!tr || !tr.translation) return null;
+              if (cacheEnabled && !isSameNormalizedText(tr.translation, text)) {
+                wasmCachePut(
+                  'tr_prov',
+                  text,
+                  cacheLangKey,
+                  {
+                    translation: tr.translation,
+                    srcLang: tr.srcLang || '',
+                    dictionary: null,
+                    provider: tr.provider || trProv.name,
+                  },
+                  maxEntries
+                ).catch(() => {});
+              }
+              return { cached: false, fromTechDb: false, data: tr };
+            },
+          });
+        });
+      } else {
+        tasks.push({
+          id: 'translate',
+          label: 'Translate',
+          priority: 900,
+          kind: 'translation',
+          run: async () => {
+            if (cachedTranslation && cachedTranslation.translation) {
+              return {
+                cached: true,
+                fromTechDb: false,
+                data: {
+                  translation: cachedTranslation.translation,
+                  srcLang: cachedTranslation.srcLang || '',
+                  provider: cachedTranslation.provider || 'Google Translate',
+                },
+              };
             }
-            return null;
-          }
-          const tr = await translateOnlineChain(text, sourceLang, targetLang, signal).catch(() => null);
-          if (!tr || !tr.translation) return null;
-          if (cacheEnabled && !isSameNormalizedText(tr.translation, text)) {
-            wasmCachePut(
-              'translate',
-              text,
-              targetLang,
-              {
-                translation: tr.translation,
-                srcLang: tr.srcLang || '',
-                dictionary: null,
-                provider: tr.provider || 'Google Translate',
-              },
-              maxEntries
-            ).catch(() => {});
-          }
-          return { cached: false, fromTechDb: false, data: tr };
-        },
-      });
+            if (!isOnline) {
+              if (localAiEnabled) {
+                const ai = await translateViaLocalAi(text, sourceLang, targetLang, payload).catch(() => null);
+                if (ai && ai.translation) return { cached: false, fromTechDb: false, data: ai };
+              }
+              return null;
+            }
+            const tr = await translateOnlineChain(text, sourceLang, targetLang, signal, enabledTrProviders).catch(() => null);
+            if (!tr || !tr.translation) return null;
+            if (cacheEnabled && !isSameNormalizedText(tr.translation, text)) {
+              wasmCachePut(
+                'translate',
+                text,
+                targetLang,
+                {
+                  translation: tr.translation,
+                  srcLang: tr.srcLang || '',
+                  dictionary: null,
+                  provider: tr.provider || 'Google Translate',
+                },
+                maxEntries
+              ).catch(() => {});
+            }
+            return { cached: false, fromTechDb: false, data: tr };
+          },
+        });
+      }
     } else {
-      // Long-phrase Translate fan-out: unified Translate pill (MyMemory stays silent fallback inside translateOnlineChain), SQLite (<=4 words), and Local AI
-      tasks.push({
-        id: 'translate',
-        label: 'Translate',
-        priority: 0,
-        kind: 'translation',
-        run: async () => {
-          if (cachedTranslation && cachedTranslation.translation) {
-            return {
-              cached: true,
-              fromTechDb: false,
-              data: {
-                translation: cachedTranslation.translation,
-                srcLang: cachedTranslation.srcLang || '',
-                provider: cachedTranslation.provider || 'Google Translate',
-              },
-            };
-          }
-          if (!isOnline) return null;
-          const tr = await translateOnlineChain(text, sourceLang, targetLang, signal).catch(() => null);
-          if (!tr || !tr.translation) return null;
-          if (cacheEnabled) {
-            wasmCachePut(
-              'translate',
-              text,
-              targetLang,
-              {
-                translation: tr.translation,
-                srcLang: tr.srcLang || '',
-                dictionary: null,
-                provider: tr.provider || 'Google Translate',
-              },
-              maxEntries
-            ).catch(() => {});
-          }
-          return { cached: false, fromTechDb: false, data: tr };
-        },
-      });
+      // Long-phrase Translate fan-out: parallel across enabled providers (if 2+), SQLite (<=4 words), and optional Local AI
+      if (useMultiTrProviders) {
+        enabledTrProviders.forEach((trProv, idx) => {
+          const taskId = `translate_${trProv.id}`;
+          const cacheLangKey = `${trProv.id}:${targetLang}`;
+          tasks.push({
+            id: taskId,
+            label: getTranslationProviderLabel(trProv),
+            priority: idx,
+            kind: 'translation',
+            run: async () => {
+              if (cacheEnabled) {
+                try {
+                  const hit = await wasmCacheGet('tr_prov', text, cacheLangKey, false);
+                  if (hit && hit.hit && hit.entry && hit.entry.translation) {
+                    return {
+                      cached: true,
+                      fromTechDb: false,
+                      data: {
+                        translation: hit.entry.translation,
+                        srcLang: hit.entry.srcLang || '',
+                        provider: hit.entry.provider || trProv.name,
+                      },
+                    };
+                  }
+                } catch (_) {}
+              }
+              if (!isOnline) return null;
+              const tr = await runSingleTranslationProvider(trProv, text, sourceLang, targetLang, signal).catch(() => null);
+              if (!tr || !tr.translation) return null;
+              if (cacheEnabled) {
+                wasmCachePut(
+                  'tr_prov',
+                  text,
+                  cacheLangKey,
+                  {
+                    translation: tr.translation,
+                    srcLang: tr.srcLang || '',
+                    dictionary: null,
+                    provider: tr.provider || trProv.name,
+                  },
+                  maxEntries
+                ).catch(() => {});
+              }
+              return { cached: false, fromTechDb: false, data: tr };
+            },
+          });
+        });
+      } else {
+        tasks.push({
+          id: 'translate',
+          label: 'Translate',
+          priority: 0,
+          kind: 'translation',
+          run: async () => {
+            if (cachedTranslation && cachedTranslation.translation) {
+              return {
+                cached: true,
+                fromTechDb: false,
+                data: {
+                  translation: cachedTranslation.translation,
+                  srcLang: cachedTranslation.srcLang || '',
+                  provider: cachedTranslation.provider || 'Google Translate',
+                },
+              };
+            }
+            if (!isOnline) return null;
+            const tr = await translateOnlineChain(text, sourceLang, targetLang, signal, enabledTrProviders).catch(() => null);
+            if (!tr || !tr.translation) return null;
+            if (cacheEnabled) {
+              wasmCachePut(
+                'translate',
+                text,
+                targetLang,
+                {
+                  translation: tr.translation,
+                  srcLang: tr.srcLang || '',
+                  dictionary: null,
+                  provider: tr.provider || 'Google Translate',
+                },
+                maxEntries
+              ).catch(() => {});
+            }
+            return { cached: false, fromTechDb: false, data: tr };
+          },
+        });
+      }
 
       if (techDictionaryEnabled && isEligibleTechQuery(text)) {
         tasks.push({
           id: 'tech_sqlite',
           label: 'Tech DB',
-          priority: 1,
+          priority: 100,
           kind: 'dictionary',
           run: async () => {
             const techDict = await lookupTechTerm(text, queryKeys).catch(() => null);
@@ -1861,11 +2241,11 @@ chrome.runtime.onConnect.addListener((port) => {
         });
       }
 
-      if (localAiEnabled && (payload.localAiProvider || 'auto') !== 'off') {
+      if (localAiEnabled) {
         tasks.push({
           id: 'local_ai',
           label: 'Local AI',
-          priority: 2,
+          priority: 101,
           kind: 'translation',
           run: async () => {
             const ai = await translateViaLocalAi(text, sourceLang, targetLang, payload).catch(() => null);

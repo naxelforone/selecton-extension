@@ -91,11 +91,12 @@
   },
   {
     "term": "mutex",
-    "aliases": ["mutual exclusion", "lock"],
+    "aliases": ["mutual exclusion"],
     "category": "Programming",
     "pos": "noun",
     "id": "kunci eksklusi",
     "definition": "A synchronization primitive guaranteeing only one thread at a time can access a protected critical section or shared resource.",
+    "synonyms": ["lock"],
     "example": "In Rust, Mutex<T> ties the lock directly to the guarded data."
   },
   {
@@ -127,11 +128,12 @@
   },
   {
     "term": "compiler",
-    "aliases": ["compiling", "rustc"],
+    "aliases": ["compiling"],
     "category": "Programming",
     "pos": "noun",
     "id": "kompilator",
     "definition": "A tool that translates source code into machine code, WebAssembly, or bytecode ahead of execution while performing checks and optimizations.",
+    "synonyms": ["rustc"],
     "example": "rustc compiles Rust source into optimized WASM binaries."
   },
   {
@@ -208,11 +210,12 @@
   },
   {
     "term": "RPC",
-    "aliases": ["remote procedure call", "grpc"],
+    "aliases": ["remote procedure call"],
     "category": "Programming",
     "pos": "noun",
     "id": "panggilan prosedur jarak jauh",
     "definition": "A communication pattern where calling a function transparently executes logic on another process or remote machine.",
+    "synonyms": ["grpc"],
     "example": "gRPC uses HTTP/2 and Protocol Buffers for fast service-to-service RPC."
   },
   {
@@ -280,38 +283,42 @@
   },
   {
     "term": "serialization",
-    "aliases": ["serialize", "deserialization", "serde"],
+    "aliases": ["serialize"],
     "category": "Programming",
     "pos": "noun",
     "id": "serialisasi",
     "definition": "Converting structured in-memory objects into a linear byte or text format (JSON, CBOR, Protobuf) for storage or transmission.",
+    "synonyms": ["deserialization", "serde"],
     "example": "Rust's serde handles fast JSON serialization across the WASM boundary."
   },
   {
     "term": "hash table",
-    "aliases": ["hashmap", "hash map", "dictionary"],
+    "aliases": ["hashmap", "hash map"],
     "category": "Programming",
     "pos": "noun",
     "id": "tabel hash",
     "definition": "A key-value data structure using a hash function to achieve O(1) average-time insert, lookup, and deletion.",
+    "synonyms": ["dictionary"],
     "example": "Our technical dictionary index uses a Rust HashMap for O(1) lookups."
   },
   {
     "term": "binary tree",
-    "aliases": ["bst", "binary search tree"],
+    "aliases": [],
     "category": "Programming",
     "pos": "noun",
     "id": "pohon biner",
     "definition": "A hierarchical data structure where each node has at most two children (left and right), enabling O(log n) search when balanced.",
+    "synonyms": ["bst", "binary search tree"],
     "example": "B-trees generalize binary trees for efficient database indexing."
   },
   {
     "term": "Big-O",
-    "aliases": ["big o", "time complexity"],
+    "aliases": ["big o"],
     "category": "Programming",
     "pos": "noun",
     "id": "kompleksitas Big-O",
     "definition": "Asymptotic notation describing how an algorithm's runtime or memory scales in the worst case as input size n grows.",
+    "synonyms": ["time complexity"],
     "example": "Hash lookup is O(1); linear scan is O(n); merge sort is O(n log n)."
   }
 ]

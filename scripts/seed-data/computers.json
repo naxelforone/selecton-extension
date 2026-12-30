@@ -101,20 +101,22 @@
   },
   {
     "term": "UEFI",
-    "aliases": ["bios", "bios/uefi"],
+    "aliases": ["bios/uefi"],
     "category": "Computers",
     "pos": "noun",
     "id": "firmware antarmuka",
     "definition": "Modern motherboard firmware interface that initializes hardware, enforces Secure Boot, and launches the OS bootloader (successor to legacy BIOS).",
+    "synonyms": ["bios"],
     "example": "UEFI supports GPT disks larger than 2 TB and faster boot times."
   },
   {
     "term": "bootloader",
-    "aliases": ["boot loader", "grub"],
+    "aliases": ["boot loader"],
     "category": "Computers",
     "pos": "noun",
     "id": "pemuat awal",
     "definition": "Low-level software executed after firmware initialization that loads the operating system kernel and initramfs into memory.",
+    "synonyms": ["grub"],
     "example": "GRUB is a common bootloader for dual-booting Linux and Windows."
   },
   {
@@ -128,11 +130,12 @@
   },
   {
     "term": "filesystem",
-    "aliases": ["file system", "ext4", "ntfs"],
+    "aliases": ["file system"],
     "category": "Computers",
     "pos": "noun",
     "id": "sistem berkas",
     "definition": "The structure and rules an OS uses to store, organize, name, and track permissions for files on storage media.",
+    "synonyms": ["ext4", "ntfs"],
     "example": "ext4 uses journaling to recover cleanly after sudden power loss."
   },
   {
@@ -146,11 +149,12 @@
   },
   {
     "term": "daemon",
-    "aliases": ["service", "background service"],
+    "aliases": ["background service"],
     "category": "Computers",
     "pos": "noun",
     "id": "layanan latar belakang",
     "definition": "A long-running background process (typically without a controlling terminal) that provides system or network services.",
+    "synonyms": ["service"],
     "example": "sshd is the daemon that listens for incoming SSH connections."
   },
   {
@@ -191,11 +195,12 @@
   },
   {
     "term": "HTTP",
-    "aliases": ["https", "hypertext transfer protocol"],
+    "aliases": ["hypertext transfer protocol"],
     "category": "Computers",
     "pos": "noun",
     "id": "protokol transfer hiperteks",
     "definition": "The application-layer request-response protocol powering the web. HTTPS wraps HTTP in TLS encryption for confidentiality and integrity.",
+    "synonyms": ["https"],
     "example": "GET and POST are common HTTP methods."
   },
   {
@@ -209,11 +214,12 @@
   },
   {
     "term": "subnet",
-    "aliases": ["subnetwork", "cidr"],
+    "aliases": ["subnetwork"],
     "category": "Computers",
     "pos": "noun",
     "id": "subjaringan",
     "definition": "A logically partitioned range of IP addresses inside a larger network, commonly denoted using CIDR notation like 192.168.1.0/24.",
+    "synonyms": ["cidr"],
     "example": "Separating IoT devices onto a dedicated subnet limits lateral movement."
   },
   {
@@ -272,11 +278,12 @@
   },
   {
     "term": "latency",
-    "aliases": ["ping", "rtt"],
+    "aliases": ["rtt"],
     "category": "Computers",
     "pos": "noun",
     "id": "latensi",
     "definition": "The time delay between initiating an operation or sending a packet and receiving the first response, usually measured in milliseconds.",
+    "synonyms": ["ping"],
     "example": "Local WASM lookups have sub-millisecond latency compared to remote APIs."
   },
   {

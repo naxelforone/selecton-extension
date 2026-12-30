@@ -735,7 +735,31 @@
     "message": "Dictionary & Providers"
   },
   "translationHeader": {
-    "message": "Translation & Local AI"
+    "message": "Translation & AI Explain"
+  },
+  "aiExplainEnabled": {
+    "message": "Show \"✦ AI\" explain button in popup header"
+  },
+  "aiExplainIncludeContext": {
+    "message": "Send surrounding sentence context (~160 chars) on click"
+  },
+  "aiExplainLanguage": {
+    "message": "AI explanation language"
+  },
+  "aiExplainProvider": {
+    "message": "AI Explain backend"
+  },
+  "aiExplainGroqKey": {
+    "message": "Groq API Key (free tier, optional)"
+  },
+  "aiExplainGeminiKey": {
+    "message": "Google Gemini API Key (free tier, optional)"
+  },
+  "aiExplainOpenRouterKey": {
+    "message": "OpenRouter API Key (:free tier, optional)"
+  },
+  "aiExplainModel": {
+    "message": "Custom AI model override (optional)"
   },
   "searchHeader": {
     "message": "Search & Custom Engines"

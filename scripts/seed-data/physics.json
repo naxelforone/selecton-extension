@@ -109,11 +109,12 @@
   },
   {
     "term": "antimatter",
-    "aliases": ["positron", "antiparticle"],
+    "aliases": ["antiparticle"],
     "category": "Physics",
     "pos": "noun",
     "id": "antimateri",
     "definition": "Matter composed of antiparticles having identical mass but opposite electric charge and quantum numbers; annihilates matter into gamma photons.",
+    "synonyms": ["positron"],
     "example": "PET medical scanners detect positron-electron annihilation."
   },
   {
@@ -154,29 +155,32 @@
   },
   {
     "term": "electromagnetism",
-    "aliases": ["maxwell equations", "em wave"],
+    "aliases": [],
     "category": "Physics",
     "pos": "noun",
     "id": "elektromagnetisme",
     "definition": "The unified fundamental interaction of electric and magnetic fields governed by Maxwell's equations, generating light and radio waves.",
+    "synonyms": ["maxwell equations", "em wave"],
     "example": "Changing magnetic flux induces an electric current (Faraday's law)."
   },
   {
     "term": "capacitance",
-    "aliases": ["capacitor", "farad"],
+    "aliases": [],
     "category": "Physics",
     "pos": "noun",
     "id": "kapasitansi",
     "definition": "A component's ability to store electric charge per unit voltage (C = Q/V), measured in farads (F).",
+    "synonyms": ["capacitor", "farad"],
     "example": "Decoupling capacitors smooth sudden voltage spikes on PCBs."
   },
   {
     "term": "inductance",
-    "aliases": ["inductor", "henry"],
+    "aliases": [],
     "category": "Physics",
     "pos": "noun",
     "id": "induktansi",
     "definition": "The property of a conductor or coil to oppose changes in electric current by storing energy in a magnetic field, measured in henries (H).",
+    "synonyms": ["inductor", "henry"],
     "example": "Buck converters pair inductors with MOSFETs to step down voltage."
   },
   {
@@ -199,29 +203,32 @@
   },
   {
     "term": "Doppler effect",
-    "aliases": ["doppler shift", "redshift"],
+    "aliases": ["doppler shift"],
     "category": "Physics",
     "pos": "noun",
     "id": "efek Doppler",
     "definition": "Observed shift in wave frequency or wavelength when the source and observer move relative to each other.",
+    "synonyms": ["redshift"],
     "example": "Astronomers measure galaxy velocities using light redshift."
   },
   {
     "term": "diffraction",
-    "aliases": ["interference"],
+    "aliases": [],
     "category": "Physics",
     "pos": "noun",
     "id": "difraksi",
     "definition": "Bending and spreading of waves around obstacles or through slits comparable in size to their wavelength.",
+    "synonyms": ["interference"],
     "example": "Diffraction sets the fundamental resolution limit of optical microscopes."
   },
   {
     "term": "refraction",
-    "aliases": ["snell's law"],
+    "aliases": [],
     "category": "Physics",
     "pos": "noun",
     "id": "pembiasan",
     "definition": "Change in direction and speed of a wave passing across a boundary between media with different refractive indices.",
+    "synonyms": ["snell's law"],
     "example": "Prisms separate white light because glass refracts wavelengths differently."
   },
   {
@@ -262,11 +269,12 @@
   },
   {
     "term": "inertia",
-    "aliases": ["momentum"],
+    "aliases": [],
     "category": "Physics",
     "pos": "noun",
     "id": "inersia",
     "definition": "A body's resistance to changes in its state of motion, quantified by mass (linear) or moment of inertia (rotational).",
+    "synonyms": ["momentum"],
     "example": "Greater mass means greater inertia requiring more force to accelerate."
   }
 ]

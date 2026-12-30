@@ -151,9 +151,9 @@
                 <div id='techDictStatus' class='tech-dict-status'></div>
             </div>
 
-            <!-- 3. Translation & Local AI -->
+            <!-- 3. Translation & AI Explain -->
             <h3 class='collapsible-header' id='translationHeader'><img class="header-icon" src="./icons/split-screen.svg"></img></h3>
-            <div class='collapsible-content'>
+            <div class='collapsible-content' id='translationSection'>
                 <div class='option'> <label><input type="text" id="languageToTranslate"> </label></div>
                 <div class='option'> <label><input type="checkbox" id="showTranslateButton"> </label></div>
                 <div class='option'><label><select id="preferredTranslateService">
@@ -168,12 +168,48 @@
                 <div class='option'> <label><input type="checkbox" id="showTranslateIfLanguageUnknown"> </label></div>
 
                 <hr />
+                <div class='settings-subhead'>Translation Providers (Optional Multi-Provider)</div>
+                <h4 style='margin: 0px 4px 6px; color: grey;'>Hover uses #1 enabled provider for maximum speed. Clicking compares all enabled providers in parallel (cached in Rust/WASM).</h4>
+                <div id='translationProvidersContainer' class='dict-providers-list'></div>
+
+                <hr />
                 <div class='settings-subhead'>Live Popup &amp; Shortcuts</div>
                 <div class='option'> <label><input type="checkbox" id="liveTranslation"> </label></div>
                 <div class='option'> <label><input type="checkbox" id="tabKeyAutoTranslate"> </label></div>
                 <div class='option'> <label><input type="checkbox" id="displayTranslateImmediately"> </label></div>
                 <div class='option'> <label><input type="checkbox" id="prefetchTranslation"> </label></div>
                 <div class='option'> <label><input type="number" min='0' max='2000' step='20' id="delayToRevealTranslateTooltip"></label></div>
+
+                <hr />
+                <div class='settings-subhead'>AI Explain Button (✦ AI — Free Cloud API)</div>
+                <h4 style='margin: 0px 4px 6px; color: grey;'>On-demand only (zero calls until you click ✦ AI). Uses your free Groq/Gemini/OpenRouter key if provided, otherwise falls back to keyless Pollinations.ai (~1 req/45s).</h4>
+                <div class='option'> <label><input type="checkbox" id="aiExplainEnabled"> </label></div>
+                <div class='option'> <label><input type="checkbox" id="aiExplainIncludeContext"> </label></div>
+                <div class='option'><label><select id="aiExplainLanguage">
+                            <option value="id">Indonesian (Bahasa Indonesia)</option>
+                            <option value="en">English</option>
+                            <option value="target">Match target translation language</option>
+                        </select>
+                    </label>
+                </div>
+                <div class='option'><label><select id="aiExplainProvider">
+                            <option value="auto">Auto (Free Key → Keyless Pollinations)</option>
+                            <option value="pollinations">Pollinations.ai (Free, No Key — 1 req/45s)</option>
+                            <option value="groq">Groq (Free Key, Ultra-Fast)</option>
+                            <option value="gemini">Google Gemini (Free Key)</option>
+                            <option value="openrouter">OpenRouter (:free Key)</option>
+                            <option value="local">Local AI (Optional)</option>
+                        </select>
+                    </label>
+                </div>
+                <div class='option'> <label><input type="password" id="aiExplainGroqKey" placeholder="gsk_..." autocomplete="off" style='width:100%;max-width:none;box-sizing:border-box;'> </label></div>
+                <div class='option'> <label><input type="password" id="aiExplainGeminiKey" placeholder="AIza..." autocomplete="off" style='width:100%;max-width:none;box-sizing:border-box;'> </label></div>
+                <div class='option'> <label><input type="password" id="aiExplainOpenRouterKey" placeholder="sk-or-..." autocomplete="off" style='width:100%;max-width:none;box-sizing:border-box;'> </label></div>
+                <div class='option'> <label><input type="text" id="aiExplainModel" placeholder="Leave empty for recommended free model" style='width:100%;max-width:none;box-sizing:border-box;'> </label></div>
+                <div class='option' style='display:flex;align-items:center;gap:8px;margin-top:6px;'>
+                    <button type='button' id='testAiExplainBtn' style='width:auto;padding:4px 10px;'>Test AI Explain</button>
+                    <span id='testAiExplainStatus' style='font-size:12px;color:grey;'></span>
+                </div>
 
                 <hr />
                 <div class='settings-subhead'>Offline Cache (Rust/WASM)</div>
@@ -184,14 +220,14 @@
                 </div>
 
                 <hr />
-                <div class='settings-subhead'>Local AI Fallback (Offline / Slow Network)</div>
-                <h4 style='margin: 0px 4px 6px; color: grey;'>Accelerates translation when offline or on slow networks using Browser Built-in AI, local Ollama/OpenAI-compatible LLMs, and Rust/WASM stemmed cache.</h4>
+                <div class='settings-subhead'>Local AI (Optional — Advanced)</div>
+                <h4 style='margin: 0px 4px 6px; color: grey;'>Disabled by default. Enable only if you run Ollama or an OpenAI-compatible local server.</h4>
                 <div class='option'> <label><input type="checkbox" id="localAiEnabled"> </label></div>
                 <div class='option'><label><select id="localAiProvider">
-                            <option value="auto">Auto (Browser AI → Ollama → Cache)</option>
+                            <option value="off">Off (Recommended — no local server)</option>
+                            <option value="auto">Auto (Browser AI → Ollama)</option>
                             <option value="browser">Browser Built-in AI</option>
                             <option value="ollama">Local LLM (Ollama / OpenAI-compat)</option>
-                            <option value="off">Offline Cache Only</option>
                         </select>
                     </label>
                 </div>
